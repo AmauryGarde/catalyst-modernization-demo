@@ -1,0 +1,100 @@
+# Catalyst + Modernization demo environment
+
+One repo, one command, **infrastructure and code in the same demo**:
+
+* **Infra / migration track** (Azure Catalyst, the agent-led successor to Azure Migrate): discovery, business case,
+  assessment, Catalyst agent, wave plan, landing zone. Optional live "on-premises" Hyper-V estate with the appliance.
+* **Code / modernization track** (GitHub Copilot modernization agent, `modernize` CLI): portfolio assessment of 13
+  legacy .NET Framework / Java apps, database assessment, Oracle -> PostgreSQL conversion, rulebook-guided plan.
+* **Bridge**: the same fictional insurer, *Caldova*. Every server in the Catalyst import maps to the application
+  folder Modernize assesses ([`estate/crosswalk.md`](estate/crosswalk.md)).
+* **Cost**: a priced analysis of keeping it up, with scenarios and levers ([`docs/02-cost-analysis.md`](docs/02-cost-analysis.md)).
+  Short version: **~$3 for a demo day, ~$14 for a prep week (`lite`), ~$174/month if left on 24x7**; `full` left on is ~$960/month.
+
+```
+                       Your subscription (single RG, no inbound ports, Azure Bastion for access)
+ ┌─────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │  cmdemo-ws01  Modernization workstation (Ubuntu, D4s v5)         ◄── always (profile lite)          │
+ │    Docker: SQL Server 2019 (Auto DB) · Oracle XE (Home DB) · Home Java app                          │
+ │    modernize CLI · gh · JDK 17 · Maven · Node 22 · psql · 13 legacy apps (cloned at a pinned commit)│
+ │                                                                                                     │
+ │  cmdemo-hv01  Hyper-V host (Windows, E8s v6, nested virt)         ◄── only profile full             │
+ │    16 nested VMs "Catlab Retail" estate + Catalyst appliance + live dependencies                    │
+ │                                                                                                     │
+ │  ACR · Container Apps env · PostgreSQL Flexible · Log Analytics   ◄── only with -DeployTarget        │
+ └─────────────────────────────────────────────────────────────────────────────────────────────────────┘
+   Catalyst project (portal): imports estate/caldova-estate-import.csv (16 servers, 13 apps)
+```
+
+## Quick start
+
+Region note: the default is `swedencentral` (the template preflight-validated there). `westeurope`, `francecentral`
+and `northeurope` lacked capacity or new-customer access on the authoring subscription, so pick a `-Location` that has
+D4s v5 (and E8s v6 for `full`); the script's preflight checks this.
+
+Prereqs: Azure CLI, PowerShell 7, Owner/Contributor on a subscription, vCPU quota (4 for `lite`, +8 for `full`), a
+tenant with Azure Copilot / Catalyst agent enabled, a GitHub Copilot subscription.
+
+```powershell
+az login
+./Deploy-Demo.ps1 -Location swedencentral                   # lite: ~10 min deploy + ~25 min self-build
+./Deploy-Demo.ps1 -Location swedencentral -DeployTarget     # + ACR, Container Apps env, PostgreSQL, Log Analytics
+./Deploy-Demo.ps1 -Profile full -RepoUrl https://github.com/<you>/catalyst-modernization-demo   # + Hyper-V estate (~100 min)
+./Deploy-Demo.ps1 -WhatIf                                   # preview only
+```
+
+Then open [`docs/01-runbook.md`](docs/01-runbook.md) (prep checklist + 60-minute script).
+
+Control cost:
+
+```powershell
+./scripts/Set-DemoPower.ps1 -Action Stop     # deallocate VMs between sessions
+./scripts/Set-DemoPower.ps1 -Action Start
+./scripts/Set-DemoPower.ps1 -Action Remove   # delete the resource group
+```
+
+VMs auto-shut down at 19:00 (`-AutoShutdownTime ''` to disable).
+
+## Profiles
+
+| | `lite` (default) | `full` | `-DeployTarget` (either) |
+|---|---|---|---|
+| Modernization workstation + legacy Caldova stack | yes | yes | |
+| Catalyst via CSV import | yes | yes | |
+| Hyper-V estate, appliance, live dependencies, replication, test migration | | yes | |
+| ACR, Container Apps env, PostgreSQL Flexible, Log Analytics | | | yes |
+| Approx. always-on cost / month | ~$174 | ~$960 | +~$22-27 |
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `Deploy-Demo.ps1` | One-command deploy: preflight (providers, SKU, quota), secrets, Bicep deployment |
+| `infra/main.bicep` (+ compiled `azuredeploy.json`) | Network, Bastion, workstation, optional Hyper-V host, optional target landing zone, auto-shutdown |
+| `modernization/linux/setup-workstation.sh` | cloud-init script: tooling, pinned clone of the Caldova portfolio, DB init, `caldova-*` helper commands |
+| `estate/caldova-estate-import.csv`, `estate/crosswalk.md` | Catalyst CSV (27-column template) and the server <-> app <-> lane mapping |
+| `host/`, `roles/`, `scripts/`, `tests/`, `lab.settings.json` | Hyper-V lab build (adapted from azure-catalyst-lab, MIT) and helper scripts |
+| `docs/01-runbook.md` | Merged demo runbook and prep checklist |
+| `docs/02-cost-analysis.md` | Cost model, scenarios, optimization levers |
+| `docs/lab/` | Portal walkthrough and troubleshooting for the Hyper-V lab |
+
+## Sources and licensing
+
+| Source | How it is used | License |
+|---|---|---|
+| [heisenberg-alt/azure-catalyst `docs/02-customer-demo-plan.md`](https://github.com/heisenberg-alt/azure-catalyst/blob/main/docs/02-customer-demo-plan.md) | Structure and talking points of the runbook are re-written, not copied; the CSV is newly authored in the same template format | n/a (no code used) |
+| [Balunywa/azure-catalyst-lab](https://github.com/Balunywa/azure-catalyst-lab) | Hyper-V lab scripts vendored and adapted (`host/`, `roles/`, `scripts/`, `tests/`) | MIT, see `LICENSE` / `NOTICE.md` |
+| [nishanil/caldova-ignite-demo](https://github.com/nishanil/caldova-ignite-demo) | **Not vendored.** Cloned at deploy time at the pinned commit `1e1ed5f` (`caldovaRef` in Bicep) | **No upstream license**: do not redistribute; this repo contains none of its code |
+
+By deploying you accept the vendors' terms for Windows Server evaluation, Debian/Ubuntu images, SQL Server
+Developer/Express, Oracle XE and the Azure Migrate appliance. This is a community demo, not an official Microsoft
+product.
+
+## Known limitations (honest list)
+
+* Auto (ASP.NET, IIS Express) is Windows-only; on the workstation only its database runs. Its source is still assessed.
+* The `full` Hyper-V estate is the generic "Catlab Retail" company, not the Caldova servers; the Caldova servers exist as
+  a CSV import. This is deliberate: nested-virtualizing 13 legacy stacks would triple the host size.
+* The Bicep was compiled and **ARM preflight-validated** (`az deployment group validate`, `lite` and `full` +
+  `-DeployTarget`, Sweden Central), but not deployed end to end from the authoring environment: the workstation
+  cloud-init script and the Hyper-V build have not been run here. Do a `lite` deploy a few days before any customer session.

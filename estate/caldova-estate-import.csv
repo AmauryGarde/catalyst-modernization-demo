@@ -1,0 +1,17 @@
+*Server name,IP addresses,*Cores,*Memory (In MB),*OS name,OS version,OS architecture,Server type,Hypervisor,CPU utilization percentage,Memory utilization percentage,Network adapters,Network In throughput,Network Out throughput,Boot type,Number of disks,Storage in use (In GB),Disk 1 size (In GB),Disk 1 read throughput (MB per second),Disk 1 write throughput (MB per second),Disk 1 read ops (operations per second),Disk 1 write ops (operations per second),Disk 2 size (In GB),Disk 2 read throughput (MB per second),Disk 2 write throughput (MB per second),Disk 2 read ops (operations per second),Disk 2 write ops (operations per second)
+CALD-AUTO-WEB01,10.20.1.11,4,8192,Microsoft Windows Server 2016 (64-bit),2016,x64,Virtual,VMware,24,51,1,5,9,BIOS,1,48,100,4,3,70,45,,,,,
+CALD-AUTO-SQL01,10.20.1.21,4,16384,Microsoft Windows Server 2016 (64-bit),2016,x64,Virtual,VMware,34,62,1,6,4,BIOS,2,180,100,12,6,220,90,500,40,22,900,350
+CALD-ASSET-WEB01,10.20.1.12,2,4096,Microsoft Windows Server 2012 R2 (64-bit),6.3,x64,Virtual,VMware,12,44,1,2,3,BIOS,1,41,80,2,2,35,20,,,,,
+CALD-ASSET-SQL01,10.20.1.22,4,12288,Microsoft Windows Server 2016 (64-bit),2016,x64,Virtual,VMware,28,58,1,4,3,BIOS,2,95,100,8,5,150,70,300,22,14,500,210
+CALD-HOME-APP01,10.20.2.11,4,8192,Red Hat Enterprise Linux 7,7.9,x64,Virtual,VMware,21,57,1,6,8,BIOS,1,36,80,3,2,40,25,,,,,
+CALD-HOME-ORA01,10.20.2.21,4,16384,Red Hat Enterprise Linux 7,7.9,x64,Virtual,VMware,38,71,1,8,5,BIOS,2,210,100,14,9,260,110,400,45,28,1100,420
+CALD-COMM01,10.20.3.11,2,4096,Microsoft Windows Server 2016 (64-bit),2016,x64,Virtual,VMware,9,38,1,1,1,BIOS,1,30,80,1,1,15,10,,,,,
+CALD-TRIAGE01,10.20.3.12,2,4096,Microsoft Windows Server 2016 (64-bit),2016,x64,Virtual,VMware,15,42,1,2,2,BIOS,1,32,80,1,1,18,12,,,,,
+CALD-DOCS01,10.20.3.13,2,4096,Microsoft Windows Server 2019 (64-bit),2019,x64,Virtual,VMware,11,40,1,3,5,BIOS,1,34,80,2,2,22,15,,,,,
+CALD-RENEW01,10.20.3.14,2,4096,Microsoft Windows Server 2016 (64-bit),2016,x64,Virtual,VMware,7,36,1,1,1,BIOS,1,29,80,1,1,12,8,,,,,
+CALD-BILL01,10.20.3.15,2,8192,Microsoft Windows Server 2019 (64-bit),2019,x64,Virtual,VMware,18,47,1,2,2,BIOS,1,44,80,2,2,28,22,,,,,
+CALD-NOTIF01,10.20.4.11,2,4096,Ubuntu Linux,18.04,x64,Virtual,VMware,6,33,1,2,3,BIOS,1,18,40,1,1,10,8,,,,,
+CALD-FRAUD01,10.20.4.12,4,8192,Ubuntu Linux,18.04,x64,Virtual,VMware,31,55,1,3,2,BIOS,1,22,40,2,1,25,14,,,,,
+CALD-LOSS01,10.20.4.13,4,16384,Ubuntu Linux,18.04,x64,Virtual,VMware,27,68,1,2,2,BIOS,2,60,40,6,4,90,40,200,18,9,300,120
+CALD-REPAIR01,10.20.4.14,2,4096,Ubuntu Linux,18.04,x64,Virtual,VMware,10,37,1,2,2,BIOS,1,19,40,1,1,11,9,,,,,
+CALD-RISK01,10.20.4.15,2,8192,Ubuntu Linux,18.04,x64,Virtual,VMware,22,49,1,2,1,BIOS,1,20,40,2,1,19,11,,,,,

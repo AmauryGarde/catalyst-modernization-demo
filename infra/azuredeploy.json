@@ -1,0 +1,623 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.40.2.10011",
+      "templateHash": "12631066303562999237"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Region for every resource. The Hyper-V host size must support nested virtualization."
+      }
+    },
+    "profile": {
+      "type": "string",
+      "defaultValue": "lite",
+      "allowedValues": [
+        "lite",
+        "full"
+      ],
+      "metadata": {
+        "description": "lite = modernization workstation only; full = also the nested Hyper-V estate + Catalyst appliance."
+      }
+    },
+    "deployTarget": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Also deploy the modernization target landing zone (ACR, Container Apps env, PostgreSQL, Log Analytics)."
+      }
+    },
+    "prefix": {
+      "type": "string",
+      "defaultValue": "cmdemo",
+      "minLength": 3,
+      "maxLength": 10,
+      "metadata": {
+        "description": "Prefix for resource names (3-10 lowercase letters/digits)."
+      }
+    },
+    "adminUsername": {
+      "type": "string",
+      "defaultValue": "labadmin",
+      "metadata": {
+        "description": "Admin user for both VMs (sign in through Azure Bastion)."
+      }
+    },
+    "adminPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Admin password for both VMs and the PostgreSQL target server."
+      }
+    },
+    "workstationVmSize": {
+      "type": "string",
+      "defaultValue": "Standard_D4s_v5",
+      "metadata": {
+        "description": "Modernization workstation size. 16 GB RAM is the practical minimum (SQL Server + Oracle XE + Maven builds)."
+      }
+    },
+    "hostVmSize": {
+      "type": "string",
+      "defaultValue": "Standard_E8s_v6",
+      "metadata": {
+        "description": "Hyper-V host size (profile=full): >= 8 vCPU and >= 64 GB RAM with nested virtualization."
+      }
+    },
+    "hostDataDiskGB": {
+      "type": "int",
+      "defaultValue": 512,
+      "metadata": {
+        "description": "Data disk (GB) on the Hyper-V host that holds the nested VMs."
+      }
+    },
+    "repoUrl": {
+      "type": "string",
+      "defaultValue": "https://github.com/OWNER/catalyst-modernization-demo",
+      "metadata": {
+        "description": "Public GitHub URL of THIS repo. The Hyper-V host downloads its scripts from here (profile=full)."
+      }
+    },
+    "repoRef": {
+      "type": "string",
+      "defaultValue": "main",
+      "metadata": {
+        "description": "Branch or tag of repoUrl to deploy."
+      }
+    },
+    "caldovaRef": {
+      "type": "string",
+      "defaultValue": "1e1ed5fa92c7ca7cb2d0edb2a762e1d85927f9e1",
+      "metadata": {
+        "description": "Pinned commit of nishanil/caldova-ignite-demo cloned on the workstation."
+      }
+    },
+    "acceptSqlExpressLicense": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Install SQL Server 2022 Express on CAT-SQL01. Setting true accepts the Microsoft SQL Server license terms."
+      }
+    },
+    "bastionSku": {
+      "type": "string",
+      "defaultValue": "Developer",
+      "allowedValues": [
+        "Developer",
+        "Basic",
+        "Standard"
+      ],
+      "metadata": {
+        "description": "Developer is free (browser SSH/RDP to one VM at a time, not in every region). Standard adds native-client tunnels."
+      }
+    },
+    "autoShutdownTime": {
+      "type": "string",
+      "defaultValue": "1900",
+      "metadata": {
+        "description": "Daily auto-shutdown time (HHmm, 24h) for the VMs. Empty string disables it. Biggest single cost control."
+      }
+    },
+    "autoShutdownTimeZone": {
+      "type": "string",
+      "defaultValue": "Romance Standard Time",
+      "metadata": {
+        "description": "Windows time zone id used for the shutdown schedule."
+      }
+    }
+  },
+  "variables": {
+    "$fxv#0": "#!/bin/bash\n# Modernization workstation bootstrap. Runs once as root through cloud-init (VM customData).\n# Installs the tooling used by the GitHub Copilot modernization agent and brings up the Linux-capable\n# part of the legacy Caldova estate (SQL Server 2019, Oracle XE 21c, Java \"Home\" app).\n# Log: /var/log/cmdemo-setup.log      Status: /opt/caldova/status.txt\n# __CALDOVA_REF__ is replaced by Bicep with the pinned commit of nishanil/caldova-ignite-demo.\nset -euo pipefail\nexec > >(tee -a /var/log/cmdemo-setup.log) 2>&1\n\nCALDOVA_REF=\"__CALDOVA_REF__\"\nCALDOVA_URL=\"https://github.com/nishanil/caldova-ignite-demo.git\"\nROOT=/opt/caldova\nREPO=$ROOT/caldova-ignite-demo\nADMIN=$(getent passwd 1000 | cut -d: -f1)\nexport DEBIAN_FRONTEND=noninteractive\n\nmkdir -p \"$ROOT/bin\"\nstatus() { echo \"$(date -u +%FT%TZ) $*\" | tee -a \"$ROOT/status.txt\"; }\nretry() { local n=0; until \"$@\"; do n=$((n + 1)); [ $n -ge 5 ] && return 1; sleep 10; done; }\n\nstatus \"stage 1/6: packages\"\nretry apt-get update -y\nretry apt-get install -y ca-certificates curl gnupg git jq unzip openjdk-17-jdk maven postgresql-client\n\nstatus \"stage 2/6: docker, node, gh\"\ninstall -m 0755 -d /etc/apt/keyrings\ncurl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg\necho \"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo \"$VERSION_CODENAME\") stable\" \\\n  > /etc/apt/sources.list.d/docker.list\ncurl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli.gpg\nchmod go+r /etc/apt/keyrings/githubcli.gpg\necho \"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main\" \\\n  > /etc/apt/sources.list.d/github-cli.list\nretry bash -c 'curl -fsSL https://deb.nodesource.com/setup_22.x | bash -'\nretry apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin gh nodejs\nusermod -aG docker \"$ADMIN\"\nsystemctl enable --now docker\n\nstatus \"stage 3/6: modernize CLI\"\n# Official installer: https://aka.ms/ghcp-modernization-agent. Non-fatal: re-run it by hand if it fails.\ncurl -fsSL https://raw.githubusercontent.com/microsoft/modernize-cli/main/scripts/install.sh | sudo -u \"$ADMIN\" -H bash \\\n  || status \"WARNING: modernize CLI install failed; run the installer from aka.ms/ghcp-modernization-agent\"\n\nstatus \"stage 4/6: clone caldova-ignite-demo @ $CALDOVA_REF\"\n[ -d \"$REPO/.git\" ] || git clone --quiet \"$CALDOVA_URL\" \"$REPO\"\ngit -C \"$REPO\" fetch --quiet origin \"$CALDOVA_REF\" || true\ngit -C \"$REPO\" checkout --quiet \"$CALDOVA_REF\"\n\n# Local-only synthetic credentials. Readable by root and the admin user, never printed in logs.\nif [ ! -f \"$ROOT/.env\" ]; then\n  gen() { echo \"Aa9$(openssl rand -hex 12)\"; } # alphanumeric, 27 bytes: valid for SQL Server and Oracle XE (<= 30)\n  umask 077\n  cat > \"$ROOT/.env\" <<EOF\nAUTO_SQL_SA_PASSWORD=$(gen)\nHOME_ORACLE_PASSWORD=$(gen)\nPOSTGRES_PASSWORD=$(gen)\nCALDOVA_DEMO_PASSWORD=$(gen)\nCALDOVA_HANDOFF_SECRET=$(gen)$(gen)\nEOF\nfi\nchown root:\"$ADMIN\" \"$ROOT/.env\"; chmod 640 \"$ROOT/.env\"\n\n# --- helper commands -------------------------------------------------------------------------------\ncat > \"$ROOT/bin/caldova-init-databases\" <<'EOS'\n#!/bin/bash\n# Bash port of scripts/Initialize-LegacyDatabases.ps1 (schema + seed + routines + contract tests).\nset -euo pipefail\ncd /opt/caldova/caldova-ignite-demo\ndocker compose -p caldova-ignite-demo --env-file /opt/caldova/.env -f compose/linux/compose.yml up -d auto-sql home-oracle\nfor c in caldova-ignite-auto-sql caldova-ignite-home-oracle; do\n  echo \"waiting for $c ...\"\n  for _ in $(seq 1 120); do\n    [ \"$(docker inspect -f '{{.State.Health.Status}}' $c)\" = healthy ] && break\n    sleep 5\n  done\n  [ \"$(docker inspect -f '{{.State.Health.Status}}' $c)\" = healthy ] || { docker logs --tail 50 $c; exit 1; }\ndone\n\ndocker exec caldova-ignite-auto-sql bash -lc '\nset -eu\nSQLCMD=\"$(command -v sqlcmd || true)\"\n[ -z \"$SQLCMD\" ] && [ -x /opt/mssql-tools18/bin/sqlcmd ] && SQLCMD=/opt/mssql-tools18/bin/sqlcmd\n[ -z \"$SQLCMD\" ] && [ -x /opt/mssql-tools/bin/sqlcmd ] && SQLCMD=/opt/mssql-tools/bin/sqlcmd\n[ -n \"$SQLCMD\" ] || { echo \"sqlcmd not found\" >&2; exit 1; }\n\"$SQLCMD\" -C -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -d master -b -Q \"IF DB_ID('\"'\"'CaldovaAuto'\"'\"') IS NULL CREATE DATABASE CaldovaAuto\"\ncd /scripts\nfor s in 001-schema.sql 002-seed.sql 003-routines.sql validate.sql test-submit-claim.sql reset.sql validate.sql; do\n  \"$SQLCMD\" -C -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -d CaldovaAuto -b -i \"$s\"\ndone'\n\ndocker exec caldova-ignite-home-oracle bash -lc '\nset -eu\ncd /scripts\npw=${APP_USER_PASSWORD//\\\"/\\\"\\\"}\nn=$(sqlplus -s / as sysdba <<SQL\nSET HEADING OFF FEEDBACK OFF PAGESIZE 0 VERIFY OFF ECHO OFF\nALTER SESSION SET CONTAINER = XEPDB1;\nSELECT COUNT(*) FROM DBA_USERS WHERE USERNAME = '\"'\"'CALDOVA_HOME'\"'\"';\nEXIT\nSQL\n)\nn=$(printf \"%s\" \"$n\" | tr -d \"[:space:]\")\nif [ \"$n\" = \"0\" ]; then u=\"CREATE USER CALDOVA_HOME IDENTIFIED BY \\\"$pw\\\"\"; else u=\"ALTER USER CALDOVA_HOME IDENTIFIED BY \\\"$pw\\\" ACCOUNT UNLOCK\"; fi\nsqlplus -s / as sysdba <<SQL\nWHENEVER SQLERROR EXIT SQL.SQLCODE\nALTER SESSION SET CONTAINER = XEPDB1;\n$u;\nGRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE, CREATE PROCEDURE TO CALDOVA_HOME;\nALTER USER CALDOVA_HOME QUOTA UNLIMITED ON USERS;\nEXIT\nSQL\nfor s in 001-schema.sql 002-seed.sql 003-routines.sql validate.sql test-submit-claim.sql reset.sql validate.sql; do\n  sqlplus -s /nolog <<SQL\nWHENEVER SQLERROR EXIT SQL.SQLCODE\nCONNECT CALDOVA_HOME/\"$pw\"@//localhost:1521/XEPDB1\nSET DEFINE OFF\nSET SERVEROUTPUT ON\n@\"$s\"\nEXIT\nSQL\ndone'\necho \"Both legacy database contracts passed.\"\nEOS\n\ncat > \"$ROOT/bin/caldova-up\" <<'EOS'\n#!/bin/bash\n# Start the Linux-capable legacy estate: SQL Server (Auto DB), Oracle XE + Java Home app.\nset -euo pipefail\ncd /opt/caldova/caldova-ignite-demo\n/opt/caldova/bin/caldova-init-databases\ndocker compose -p caldova-ignite-demo --env-file /opt/caldova/.env -f compose/linux/compose.yml up -d --build home-web\nfor _ in $(seq 1 120); do\n  [ \"$(docker inspect -f '{{.State.Health.Status}}' caldova-ignite-home-web)\" = healthy ] && { echo \"Home is healthy: http://127.0.0.1:18091/actuator/health\"; exit 0; }\n  sleep 5\ndone\ndocker logs --tail 80 caldova-ignite-home-web; exit 1\nEOS\n\ncat > \"$ROOT/bin/caldova-down\" <<'EOS'\n#!/bin/bash\n# Stop containers; pass --purge to also delete the data volumes (full reset, then re-run caldova-up).\ncd /opt/caldova/caldova-ignite-demo\ndocker compose -p caldova-ignite-demo --env-file /opt/caldova/.env -f compose/linux/compose.yml down ${1:+-v}\nEOS\n\ncat > \"$ROOT/bin/caldova-status\" <<'EOS'\n#!/bin/bash\ntail -n 20 /opt/caldova/status.txt\necho; docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'\necho; curl -fsS http://127.0.0.1:18091/actuator/health && echo\nEOS\n\ncat > \"$ROOT/bin/caldova-workcopy\" <<'EOS'\n#!/bin/bash\n# Disposable, committed copy of the portfolio for 'modernize' (plan/execute REWRITE code).\nset -euo pipefail\ndest=\"${1:-$HOME/work/caldova}\"\n[ -e \"$dest\" ] && { echo \"$dest already exists\"; exit 1; }\nmkdir -p \"$(dirname \"$dest\")\"\ngit clone --quiet /opt/caldova/caldova-ignite-demo \"$dest\"\ngit -C \"$dest\" checkout --quiet -b modernize-demo\npython3 - \"$dest\" <<'PY'\nimport json, pathlib, sys\nroot = pathlib.Path(sys.argv[1])\napps = sorted(p.name for p in (root / \"apps\").iterdir() if p.is_dir())\ncfg = [{\"name\": a, \"path\": str(root / \"apps\" / a)} for a in apps]\nout = root / \".local\"; out.mkdir(exist_ok=True)\n(out / \"repos.json\").write_text(json.dumps(cfg, indent=2))\nprint(f\"wrote {out/'repos.json'} ({len(apps)} apps)\")\nPY\necho \"Work copy: $dest (branch modernize-demo). Next:  cd $dest && gh auth login && modernize\"\nEOS\nchmod 755 \"$ROOT\"/bin/*\nln -sf \"$ROOT\"/bin/caldova-* /usr/local/bin/\necho 'export PATH=\"$PATH:$HOME/.local/bin\"' > /etc/profile.d/cmdemo.sh\n\nstatus \"stage 5/6: pull images, start legacy databases + Home\"\nchown -R \"$ADMIN\":\"$ADMIN\" \"$REPO\"\nretry docker pull mcr.microsoft.com/mssql/server:2019-latest\nretry docker pull gvenzl/oracle-xe:21-slim-faststart\nif /opt/caldova/bin/caldova-up; then\n  status \"stage 6/6: done (legacy stack healthy)\"\nelse\n  status \"stage 6/6: FAILED to start the legacy stack; run 'caldova-status' and read /var/log/cmdemo-setup.log\"\n  exit 1\nfi\n",
+    "deployLab": "[equals(parameters('profile'), 'full')]",
+    "rawBase": "[replace(parameters('repoUrl'), 'https://github.com/', 'https://raw.githubusercontent.com/')]",
+    "unique": "[uniqueString(resourceGroup().id)]",
+    "tags": {
+      "purpose": "catalyst-modernization-demo",
+      "profile": "[parameters('profile')]"
+    },
+    "hostVmName": "[format('{0}-hv01', parameters('prefix'))]",
+    "wsVmName": "[format('{0}-ws01', parameters('prefix'))]",
+    "workstationScript": "[replace(replace(variables('$fxv#0'), '\r', ''), '__CALDOVA_REF__', parameters('caldovaRef'))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-11-01",
+      "name": "[format('{0}-nsg', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "securityRules": []
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2023-11-01",
+      "name": "[format('{0}-vnet', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.50.0.0/16"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "snet-host",
+            "properties": {
+              "addressPrefix": "10.50.1.0/24",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-nsg', parameters('prefix')))]"
+              }
+            }
+          },
+          {
+            "name": "snet-migrated",
+            "properties": {
+              "addressPrefix": "10.50.2.0/24"
+            }
+          },
+          {
+            "name": "snet-workstation",
+            "properties": {
+              "addressPrefix": "10.50.3.0/24",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-nsg', parameters('prefix')))]"
+              }
+            }
+          },
+          {
+            "name": "AzureBastionSubnet",
+            "properties": {
+              "addressPrefix": "10.50.255.0/26"
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-nsg', parameters('prefix')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-11-01",
+      "name": "[format('{0}-pip', variables('wsVmName'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static"
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-11-01",
+      "name": "[format('{0}-nic', variables('wsVmName'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "subnet": {
+                "id": "[format('{0}/subnets/snet-workstation', resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix'))))]"
+              },
+              "privateIPAllocationMethod": "Dynamic",
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName')))]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix')))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2024-07-01",
+      "name": "[variables('wsVmName')]",
+      "location": "[parameters('location')]",
+      "tags": "[union(variables('tags'), createObject('role', 'modernization-workstation'))]",
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('workstationVmSize')]"
+        },
+        "osProfile": {
+          "computerName": "[variables('wsVmName')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "adminPassword": "[parameters('adminPassword')]",
+          "customData": "[base64(variables('workstationScript'))]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": false
+          }
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "0001-com-ubuntu-server-jammy",
+            "sku": "22_04-lts-gen2",
+            "version": "latest"
+          },
+          "osDisk": {
+            "createOption": "FromImage",
+            "diskSizeGB": 128,
+            "managedDisk": {
+              "storageAccountType": "Premium_LRS"
+            }
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', format('{0}-nic', variables('wsVmName')))]"
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', format('{0}-nic', variables('wsVmName')))]"
+      ]
+    },
+    {
+      "condition": "[not(empty(parameters('autoShutdownTime')))]",
+      "type": "Microsoft.DevTestLab/schedules",
+      "apiVersion": "2018-09-15",
+      "name": "[format('shutdown-computevm-{0}', variables('wsVmName'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "status": "Enabled",
+        "taskType": "ComputeVmShutdownTask",
+        "dailyRecurrence": {
+          "time": "[parameters('autoShutdownTime')]"
+        },
+        "timeZoneId": "[parameters('autoShutdownTimeZone')]",
+        "notificationSettings": {
+          "status": "Disabled"
+        },
+        "targetResourceId": "[resourceId('Microsoft.Compute/virtualMachines', variables('wsVmName'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachines', variables('wsVmName'))]"
+      ]
+    },
+    {
+      "condition": "[variables('deployLab')]",
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-11-01",
+      "name": "[format('{0}-pip', variables('hostVmName'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static"
+      }
+    },
+    {
+      "condition": "[variables('deployLab')]",
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-11-01",
+      "name": "[format('{0}-nic', variables('hostVmName'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "enableAcceleratedNetworking": true,
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "subnet": {
+                "id": "[format('{0}/subnets/snet-host', resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix'))))]"
+              },
+              "privateIPAllocationMethod": "Dynamic",
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('hostVmName')))]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('hostVmName')))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix')))]"
+      ]
+    },
+    {
+      "condition": "[variables('deployLab')]",
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2024-07-01",
+      "name": "[variables('hostVmName')]",
+      "location": "[parameters('location')]",
+      "tags": "[union(variables('tags'), createObject('role', 'hyperv-lab-host'))]",
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('hostVmSize')]"
+        },
+        "osProfile": {
+          "computerName": "[variables('hostVmName')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "adminPassword": "[parameters('adminPassword')]",
+          "windowsConfiguration": {
+            "enableAutomaticUpdates": false,
+            "patchSettings": {
+              "patchMode": "Manual"
+            }
+          }
+        },
+        "storageProfile": {
+          "diskControllerType": "NVMe",
+          "imageReference": {
+            "publisher": "MicrosoftWindowsServer",
+            "offer": "windowsserver2022",
+            "sku": "2022-datacenter-g2",
+            "version": "latest"
+          },
+          "osDisk": {
+            "createOption": "FromImage",
+            "diskSizeGB": 128,
+            "managedDisk": {
+              "storageAccountType": "Premium_LRS"
+            }
+          },
+          "dataDisks": [
+            {
+              "lun": 0,
+              "createOption": "Empty",
+              "diskSizeGB": "[parameters('hostDataDiskGB')]",
+              "caching": "ReadOnly",
+              "managedDisk": {
+                "storageAccountType": "Premium_LRS"
+              }
+            }
+          ]
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', format('{0}-nic', variables('hostVmName')))]"
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', format('{0}-nic', variables('hostVmName')))]"
+      ]
+    },
+    {
+      "condition": "[variables('deployLab')]",
+      "type": "Microsoft.Compute/virtualMachines/extensions",
+      "apiVersion": "2024-07-01",
+      "name": "[format('{0}/{1}', variables('hostVmName'), 'catalyst-lab-bootstrap')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "publisher": "Microsoft.Compute",
+        "type": "CustomScriptExtension",
+        "typeHandlerVersion": "1.10",
+        "autoUpgradeMinorVersion": true,
+        "settings": {
+          "fileUris": [
+            "[format('{0}/{1}/host/00-Bootstrap.ps1', variables('rawBase'), parameters('repoRef'))]"
+          ]
+        },
+        "protectedSettings": {
+          "commandToExecute": "[format('powershell -NoProfile -ExecutionPolicy Bypass -File 00-Bootstrap.ps1 -RepoUrl {0} -RepoRef {1} -AcceptSqlExpressLicense {2}', parameters('repoUrl'), parameters('repoRef'), if(parameters('acceptSqlExpressLicense'), '1', '0'))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachines', variables('hostVmName'))]"
+      ]
+    },
+    {
+      "condition": "[and(variables('deployLab'), not(empty(parameters('autoShutdownTime'))))]",
+      "type": "Microsoft.DevTestLab/schedules",
+      "apiVersion": "2018-09-15",
+      "name": "[format('shutdown-computevm-{0}', variables('hostVmName'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "status": "Enabled",
+        "taskType": "ComputeVmShutdownTask",
+        "dailyRecurrence": {
+          "time": "[parameters('autoShutdownTime')]"
+        },
+        "timeZoneId": "[parameters('autoShutdownTimeZone')]",
+        "notificationSettings": {
+          "status": "Disabled"
+        },
+        "targetResourceId": "[resourceId('Microsoft.Compute/virtualMachines', variables('hostVmName'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachines', variables('hostVmName'))]"
+      ]
+    },
+    {
+      "condition": "[not(equals(parameters('bastionSku'), 'Developer'))]",
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-11-01",
+      "name": "[format('{0}-bastion-pip', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static"
+      }
+    },
+    {
+      "type": "Microsoft.Network/bastionHosts",
+      "apiVersion": "2024-01-01",
+      "name": "[format('{0}-bastion', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "sku": {
+        "name": "[parameters('bastionSku')]"
+      },
+      "properties": "[if(equals(parameters('bastionSku'), 'Developer'), createObject('virtualNetwork', createObject('id', resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix'))))), createObject('enableTunneling', equals(parameters('bastionSku'), 'Standard'), 'ipConfigurations', createArray(createObject('name', 'ipconfig1', 'properties', createObject('subnet', createObject('id', format('{0}/subnets/AzureBastionSubnet', resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix'))))), 'publicIPAddress', createObject('id', resourceId('Microsoft.Network/publicIPAddresses', format('{0}-bastion-pip', parameters('prefix')))))))))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-bastion-pip', parameters('prefix')))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix')))]"
+      ]
+    },
+    {
+      "condition": "[parameters('deployTarget')]",
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}-law', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "sku": {
+          "name": "PerGB2018"
+        },
+        "retentionInDays": 30,
+        "workspaceCapping": {
+          "dailyQuotaGb": 1
+        }
+      }
+    },
+    {
+      "condition": "[parameters('deployTarget')]",
+      "type": "Microsoft.ContainerRegistry/registries",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}acr{1}', parameters('prefix'), take(variables('unique'), 8))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "sku": {
+        "name": "Basic"
+      },
+      "properties": {
+        "adminUserEnabled": false
+      }
+    },
+    {
+      "condition": "[parameters('deployTarget')]",
+      "type": "Microsoft.App/managedEnvironments",
+      "apiVersion": "2024-03-01",
+      "name": "[format('{0}-aca-env', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "appLogsConfiguration": {
+          "destination": "log-analytics",
+          "logAnalyticsConfiguration": {
+            "customerId": "[reference(resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-law', parameters('prefix'))), '2023-09-01').customerId]",
+            "sharedKey": "[listKeys(resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-law', parameters('prefix'))), '2023-09-01').primarySharedKey]"
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-law', parameters('prefix')))]"
+      ]
+    },
+    {
+      "condition": "[parameters('deployTarget')]",
+      "type": "Microsoft.DBforPostgreSQL/flexibleServers",
+      "apiVersion": "2023-12-01-preview",
+      "name": "[format('{0}-pg-{1}', parameters('prefix'), take(variables('unique'), 6))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "sku": {
+        "name": "Standard_B1ms",
+        "tier": "Burstable"
+      },
+      "properties": {
+        "version": "16",
+        "administratorLogin": "[parameters('adminUsername')]",
+        "administratorLoginPassword": "[parameters('adminPassword')]",
+        "storage": {
+          "storageSizeGB": 32
+        },
+        "backup": {
+          "backupRetentionDays": 7,
+          "geoRedundantBackup": "Disabled"
+        },
+        "highAvailability": {
+          "mode": "Disabled"
+        },
+        "network": {
+          "publicNetworkAccess": "Enabled"
+        }
+      }
+    },
+    {
+      "condition": "[parameters('deployTarget')]",
+      "type": "Microsoft.DBforPostgreSQL/flexibleServers/firewallRules",
+      "apiVersion": "2023-12-01-preview",
+      "name": "[format('{0}/{1}', format('{0}-pg-{1}', parameters('prefix'), take(variables('unique'), 6)), 'workstation')]",
+      "properties": {
+        "startIpAddress": "[reference(resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName'))), '2023-11-01').ipAddress]",
+        "endIpAddress": "[reference(resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName'))), '2023-11-01').ipAddress]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-pg-{1}', parameters('prefix'), take(variables('unique'), 6)))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "workstationVmName": {
+      "type": "string",
+      "value": "[variables('wsVmName')]"
+    },
+    "hostVmName": {
+      "type": "string",
+      "value": "[if(variables('deployLab'), variables('hostVmName'), '')]"
+    },
+    "bastionName": {
+      "type": "string",
+      "value": "[format('{0}-bastion', parameters('prefix'))]"
+    },
+    "acrName": {
+      "type": "string",
+      "value": "[if(parameters('deployTarget'), format('{0}acr{1}', parameters('prefix'), take(variables('unique'), 8)), '')]"
+    },
+    "containerAppsEnvironment": {
+      "type": "string",
+      "value": "[if(parameters('deployTarget'), format('{0}-aca-env', parameters('prefix')), '')]"
+    },
+    "postgresServer": {
+      "type": "string",
+      "value": "[if(parameters('deployTarget'), format('{0}-pg-{1}', parameters('prefix'), take(variables('unique'), 6)), '')]"
+    },
+    "note": {
+      "type": "string",
+      "value": "Workstation builds itself (~25 min): sudo tail -f /var/log/cmdemo-setup.log. Hyper-V lab (profile=full) builds for ~100 min: C:\\Lab\\status.json."
+    }
+  }
+}
