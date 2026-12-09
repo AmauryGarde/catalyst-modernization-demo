@@ -52,7 +52,7 @@ param repoRef string = 'main'
 @description('Pinned commit of nishanil/caldova-ignite-demo cloned on the workstation.')
 param caldovaRef string = '1e1ed5fa92c7ca7cb2d0edb2a762e1d85927f9e1'
 
-@description('Install SQL Server 2022 Express on CAT-SQL01. Setting true accepts the Microsoft SQL Server license terms.')
+@description('Install SQL Server 2022 Express on CALD-SQL01. Setting true accepts the Microsoft SQL Server license terms.')
 param acceptSqlExpressLicense bool = false
 
 @allowed(['Developer', 'Basic', 'Standard'])

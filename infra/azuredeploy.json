@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.40.2.10011",
-      "templateHash": "12631066303562999237"
+      "templateHash": "10066967764552524958"
     }
   },
   "parameters": {
@@ -102,7 +102,7 @@
       "type": "bool",
       "defaultValue": false,
       "metadata": {
-        "description": "Install SQL Server 2022 Express on CAT-SQL01. Setting true accepts the Microsoft SQL Server license terms."
+        "description": "Install SQL Server 2022 Express on CALD-SQL01. Setting true accepts the Microsoft SQL Server license terms."
       }
     },
     "bastionSku": {
