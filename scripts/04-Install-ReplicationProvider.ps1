@@ -26,4 +26,4 @@ Get-ChildItem C:\Lab\replication -Filter *.VaultCredentials | Remove-Item -Force
 
 Write-Step 'Installing + registering the Azure Site Recovery provider (Hyper-V replication)'
 Invoke-LabHostScript -Name '40-Install-ReplicationProvider.ps1' | ForEach-Object { "    $_" }
-Write-Ok 'Now select "Finalize registration" in the portal (docs/portal-steps.md, part D).'
+Write-Ok 'Now select "Finalize registration" in the portal (docs/lab/portal-steps.md, part D).'

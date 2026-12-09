@@ -36,7 +36,9 @@ move. Promise: one thread from CMDB export to a code-level plan.
 **3-10 min, Catalyst discovery.** Project -> Discover options (appliance, collector, **CMDB/CSV import**).
 Show the imported 16 Caldova servers; filter on OS to surface Windows Server 2012 R2 (`CALD-ASSET-WEB01`) and the
 RHEL 7 / Ubuntu 18.04 servers. Say: *"your CMDB export is enough to start today."* (Imported servers cannot be
-migrated and have no dependency data; set expectations.)
+migrated and have no dependency data; set expectations.) With the `full` profile the same project also shows the 15
+live `CALD-*` core-platform servers: open the **dependency map** there (customer portal -> policy API -> PostgreSQL /
+Redis) to show what the CSV path cannot. See the second table in the crosswalk.
 
 **10-17 min, business case.** Open the pre-baked business case: on-prem TCO vs Azure, cash flow, utilization,
 multi-strategy comparison, Azure Hybrid Benefit.

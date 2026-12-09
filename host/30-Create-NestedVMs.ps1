@@ -1,7 +1,7 @@
 # Runs ON the Hyper-V host. Creates the "on-premises" estate on the nested NAT switch:
-#   CAT-APPLIANCE  Windows Server 2022 (becomes the Azure Catalyst / Azure Migrate appliance)
-#   CAT-WEB01      Windows Server 2022 + IIS
-#   CAT-LNX01      Debian 12 + nginx (cloud-init NoCloud seed)
+#   CALD-APPLIANCE  Windows Server 2022 (becomes the Azure Catalyst / Azure Migrate appliance)
+#   CALD-WEB01      Windows Server 2022 + IIS
+#   CALD-LNX01      Debian 12 + nginx (cloud-init NoCloud seed)
 param([string]$ConfigPath = 'C:\Lab\.lab\lab.settings.json', [string]$SecretsPath = 'C:\Lab\.lab\secrets.json',
       [string[]]$Only)
 $ErrorActionPreference = 'Stop'
@@ -76,7 +76,7 @@ write_files:
   - path: /var/www/html/index.html
     defer: true
     content: |
-      <html><body><h1>CAT-LNX01</h1><p>catalyst-lab marker: debian-nginx</p></body></html>
+      <html><body><h1>CALD-LNX01</h1><p>catalyst-lab marker: debian-nginx</p></body></html>
 runcmd:
   - [systemctl, enable, --now, nginx]
   - [systemctl, enable, --now, hv-kvp-daemon]

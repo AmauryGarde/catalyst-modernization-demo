@@ -43,4 +43,29 @@ OS name strings (`Ubuntu Linux`, `Red Hat Enterprise Linux 7`, ...) against the 
 | Auto database (SQL Server 2019) | Yes (`caldova-ignite-auto-sql`) | Port 11434 on loopback |
 | Home web (Java) + Oracle XE | Yes (`caldova-ignite-home-web`, `caldova-ignite-home-oracle`) | Health: `http://127.0.0.1:18091/actuator/health` |
 | 11 other apps | Source only | Assessment targets |
-| Hyper-V estate (`full`) | Separate host VM | The generic 15-server "Catlab Retail" estate for live discovery / replication; not the Caldova servers |
+| Core platform estate (`full`) | Separate Hyper-V host VM, nested `CALD-*` VMs | Live discovery, dependency map and replication of the shared platform below; stand-in workloads, not the real app code |
+
+## Core platform estate (live, `full` profile) <-> same Caldova story
+
+With `-Profile full`, the Hyper-V host builds 15 more servers in the **same fictional company and domain
+(`caldova.local`)**. Import the CSV into the *same* Catalyst project and you get one 31-server estate: the application
+tier from the CSV and the shared platform discovered live (with real dependency data, which CSV imports lack).
+
+| Live server | Stand-in role | Caldova meaning | Intent / target (CMDB) |
+|---|---|---|---|
+| CALD-DC01 | AD DS + DNS | Corporate identity | Retain, extend AD to Azure |
+| CALD-FS01 | SMB file server | Policy documents, claim invoices, EDI inbox | Migrate to Azure Files |
+| CALD-SQL01 | SQL Server | Shared SQL used by the .NET apps (Auto / Asset Manager data tier) | Migrate to Azure SQL MI |
+| CALD-PGSQL01 | PostgreSQL | Shared PostgreSQL, the landing spot of the Oracle -> PostgreSQL story | Migrate to Azure Database for PostgreSQL |
+| CALD-CACHE01, CALD-WEB01 | Redis, IIS | Customer portal (front door that hands off to Auto / Home) | Migrate |
+| CALD-MQ01, CALD-ORDERS01 | RabbitMQ, worker | Claims processing | Migrate (VM / Service Bus / Container Apps) |
+| CALD-API01 | Python API | Policy lookup API | Migrate (VM / Container Apps) |
+| CALD-HRWEB01, CALD-TIME01 | IIS | HR portal, adjuster timesheets | Migrate |
+| CALD-LNX01 | nginx reverse proxy | Public website | Migrate (VM / Front Door) |
+| CALD-BI01 | Reporting | Loss reporting | Retire, replace with Power BI |
+| CALD-MON01 | Prometheus | Monitoring | Retire, replace with Azure Monitor |
+| CALD-LEGACY01 | FTP/EDI gateway | Legacy partner EDI | Retire |
+| CALD-APPLIANCE | Catalyst appliance | n/a | Retain |
+
+Dependency story to tell: customer portal -> policy API -> PostgreSQL + Redis; claims worker -> RabbitMQ ->
+PostgreSQL -> file server. Server names do not collide with the CSV (`CALD-<APP>-...`), so both sets coexist.

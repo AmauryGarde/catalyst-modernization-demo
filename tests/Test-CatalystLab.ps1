@@ -119,9 +119,9 @@ if ('Nested' -in $Phase) {
                 if ($dom -eq $cfg.Company.Domain) { $dom } else { "FAIL: '$dom'" } } }
         }
     }
-    Test-Case Nested 'CAT-WEB01 serves IIS storefront'              { P { [bool]$probe.web } }
-    Test-Case Nested 'CAT-LNX01 public site serves marker'          { P { [bool]$probe.lnx } }
-    Test-Case Nested 'CAT-LNX01 /shop/ proxies to CAT-WEB01'        { P { [bool]$probe.proxy } }
+    Test-Case Nested 'CALD-WEB01 serves IIS storefront'              { P { [bool]$probe.web } }
+    Test-Case Nested 'CALD-LNX01 public site serves marker'          { P { [bool]$probe.lnx } }
+    Test-Case Nested 'CALD-LNX01 /shop/ proxies to CALD-WEB01'        { P { [bool]$probe.proxy } }
     Test-Case Nested 'Inventory API returns items (PostgreSQL+Redis)' { P { [bool]$probe.api } }
     Test-Case Nested 'Nested VMs reach Azure through NAT'           { P { [bool]$probe.inet } }
 }
@@ -158,7 +158,7 @@ if ('Discovery' -in $Phase) {
             if ($r.value) { $r.value | ForEach-Object { $_ | Add-Member -NotePropertyName _source -NotePropertyValue ($site.type -replace '.*/') -PassThru }; break }
         }
     })
-    foreach ($n in 'CAT-WEB01', 'CAT-LNX01') {
+    foreach ($n in 'CALD-WEB01', 'CALD-LNX01') {
         Test-Case Discovery "$n discovered" {
             $m = $machines | Where-Object { $_.properties.displayName -eq $n -or $_.properties.machineName -eq $n -or $_.name -eq $n } | Select-Object -First 1
             if (-not $m) { return "FAIL: not among $($machines.Count) machines" }
@@ -180,12 +180,12 @@ if ('Assessment' -in $Phase) {
         Test-Case Assessment 'Completed Azure VM assessment' {
             $done = $assessments | Where-Object { $_.properties.status -eq 'Completed' }
             if ($done) { "$(@($done).Count) completed: $($done.name -join ', ')" } else { "FAIL: $($assessments.Count) found, none Completed" } }
-        Test-Case Assessment 'CAT-WEB01 + CAT-LNX01 suitable for Azure' {
+        Test-Case Assessment 'CALD-WEB01 + CALD-LNX01 suitable for Azure' {
             $a = $assessments | Where-Object { $_.properties.status -eq 'Completed' } | Select-Object -First 1
             if (-not $a) { return 'FAIL: no completed assessment' }
             $am = (ArmGet "$($a.id)/assessedMachines?api-version=2019-10-01").value
             $sum = $am | ForEach-Object { "$($_.properties.displayName)=$($_.properties.suitability)/$($_.properties.recommendedSize)" }
-            $bad = $am | Where-Object { $_.properties.displayName -in 'CAT-WEB01', 'CAT-LNX01' -and $_.properties.suitability -notin 'Suitable', 'ConditionallySuitable' }
+            $bad = $am | Where-Object { $_.properties.displayName -in 'CALD-WEB01', 'CALD-LNX01' -and $_.properties.suitability -notin 'Suitable', 'ConditionallySuitable' }
             if ($am -and -not $bad) { $sum -join '; ' } else { "FAIL: $($sum -join '; ')" } }
     }
 }
@@ -203,7 +203,7 @@ if ('Replication' -in $Phase) {
             $p = $prov | Where-Object { $_.properties.friendlyName -match $cfg.HostVmName }
             if ($p) { "$($p.properties.friendlyName) $($p.properties.connectionStatus) v$($p.properties.providerVersion)" } else { 'FAIL: provider not registered' } }
         $items = (ArmGet "$($vault.id)/replicationProtectedItems?$api").value
-        foreach ($n in 'CAT-WEB01', 'CAT-LNX01') {
+        foreach ($n in 'CALD-WEB01', 'CALD-LNX01') {
             Test-Case Replication "$n protected and healthy" {
                 $i = $items | Where-Object { $_.properties.friendlyName -eq $n }
                 if (-not $i) { return 'FAIL: not replicating' }

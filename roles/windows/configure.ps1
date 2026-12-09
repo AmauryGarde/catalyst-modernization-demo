@@ -52,9 +52,9 @@ switch ($Phase) {
             New-NetFirewallRule -Name CatlabSql -DisplayName 'SQL Server 1433' -Direction Inbound -Protocol TCP -LocalPort 1433 -Action Allow -ErrorAction SilentlyContinue | Out-Null
             Say $(if ($ctx.AcceptSql) { 'SQL install runs in phase sql' } else { 'SQL Server Express NOT installed (AcceptSqlExpressLicense=false)' })
         }
-        'web-storefront' { Set-MarkerSite 'Catlab Retail storefront (CAT-WEB01)' 'windows-iis' }
-        'web-hr'         { Set-MarkerSite 'Catlab HR portal (CAT-HRWEB01)' 'hr-portal' }
-        'web-timesheets' { Set-MarkerSite 'Catlab timesheets (CAT-TIME01)' 'timesheets' }
+        'web-storefront' { Set-MarkerSite 'Caldova Insurance customer portal (CALD-WEB01)' 'windows-iis' }
+        'web-hr'         { Set-MarkerSite 'Caldova HR portal (CALD-HRWEB01)' 'hr-portal' }
+        'web-timesheets' { Set-MarkerSite 'Caldova adjuster timesheets (CALD-TIME01)' 'timesheets' }
         'bi'             { New-Item -ItemType Directory -Force C:\Reports | Out-Null; Say 'reporting server (deps agent only)' }
         default          { Say "no role-specific setup for $($ctx.Role)" }
     }

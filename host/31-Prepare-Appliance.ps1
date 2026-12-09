@@ -1,4 +1,4 @@
-# Runs ON the Hyper-V host. Prepares CAT-APPLIANCE (workgroup Windows Server 2022) over PowerShell Direct and
+# Runs ON the Hyper-V host. Prepares CALD-APPLIANCE (workgroup Windows Server 2022) over PowerShell Direct and
 # downloads Microsoft's Azure Migrate / Catalyst appliance installer into it (installed by 35-Install-Appliance).
 param([string]$ConfigPath = 'C:\Lab\.lab\lab.settings.json', [string]$SecretsPath = 'C:\Lab\.lab\secrets.json')
 $ErrorActionPreference = 'Stop'

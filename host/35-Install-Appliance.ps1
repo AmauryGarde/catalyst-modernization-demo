@@ -1,4 +1,4 @@
-# Runs ON the Hyper-V host. Turns CAT-APPLIANCE into the Azure Catalyst (Azure Migrate) appliance using
+# Runs ON the Hyper-V host. Turns CALD-APPLIANCE into the Azure Catalyst (Azure Migrate) appliance using
 # Microsoft's AzureMigrateInstaller.ps1 (downloaded + signature-checked by 31-Configure-Guests).
 # The installer takes -Scenario/-Cloud/-PrivateEndpoint, but it still asks to (a) remove IE, (b) install Edge,
 # and (c) confirm. We pre-empt (a) and (b) and answer (c) with "Y" on stdin, so it runs unattended.
@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $sec  = Get-Content $SecretsPath -Raw | ConvertFrom-Json
 $cred = New-Object PSCredential 'Administrator', (ConvertTo-SecureString $sec.GuestAdminPassword -AsPlainText -Force)
-$vm   = 'CAT-APPLIANCE'
+$vm   = 'CALD-APPLIANCE'
 
 function Wait-PSDirect([int]$Minutes = 15) {
     $deadline = (Get-Date).AddMinutes($Minutes)

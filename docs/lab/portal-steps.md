@@ -12,14 +12,14 @@ Catalyst still runs on the Azure Migrate engine, and some blades and Learn pages
 1. Generate the key. In the project, go to **Discover** → *Are your servers virtualized?* **Yes, with Hyper-V**. Name the appliance (≤14 alphanumeric characters, for example `catlabapp01`), select **Generate key**, and copy the key.
 2. Open the appliance:
    - Portal → lab RG → **cmdemo-hv01** → **Connect → Bastion**, signing in as `labadmin` with the host password.
-   - On the host, open **Hyper-V Manager** → **CAT-APPLIANCE** → **Connect**, signing in as `Administrator` with the guest password.
+   - On the host, open **Hyper-V Manager** → **CALD-APPLIANCE** → **Connect**, signing in as `Administrator` with the guest password.
 3. **Register it.** Open **Azure Migrate Appliance Configuration Manager** (desktop shortcut, or `https://localhost:44368`).
    - Let the prerequisite checks and the auto-update finish.
    - Paste the key → **Verify** → **Login**, and complete the device-code sign-in with your Azure account.
 4. **Configure discovery.** The quickest way: from your machine, run `./scripts/03-Configure-ApplianceDiscovery.ps1`. It drives the config manager's own API, adds everything below, then starts discovery. To do it by hand instead, under *Manage credentials and discovery sources*:
    * **Hyper-V host:** credential `catdiscovery` / `DiscoveryPassword`, discovery source IP `192.168.100.1`.
    * **Guest credentials**, for software inventory and the dependency map:
-     * Domain credentials: domain `catlab.local`, username **`Administrator`**. Use the plain name; `CATLAB\Administrator` or `.\Administrator` fail validation.
+     * Domain credentials: domain `caldova.local`, username **`Administrator`**. Use the plain name; `CALDOVA\Administrator` or `.\Administrator` fail validation.
      * Windows (non-domain): `Administrator`.
      * Linux (non-domain): `labadmin`.
      * All three use the guest password.
@@ -59,7 +59,7 @@ CSV import gives you an assessment without an appliance. It has no performance h
 
 ## 5. Replicate and test-migrate (~45–90 min)
 
-1. Go to **Replicate**, choose source **Hyper-V**, and pick servers (for example CAT-WEB01 and CAT-LNX01). Set:
+1. Go to **Replicate**, choose source **Hyper-V**, and pick servers (for example CALD-WEB01 and CALD-LNX01). Set:
    * Target: the lab RG and VNet `cmdemo-vnet`, subnet **snet-migrated**.
    * Size: a 2-vCPU size such as `Standard_B2s` (mind your regional vCPU quota).
 2. Wait for **Protected**, then run **Test migration** for one VM into `cmdemo-vnet` / `snet-migrated`.

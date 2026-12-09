@@ -46,7 +46,7 @@ $cfg.AcceptSqlExpressLicense = ($AcceptSqlExpressLicense -in '1', 'true', 'True'
 $cfg | ConvertTo-Json -Depth 8 | Set-Content C:\Lab\.lab\lab.settings.json -Encoding utf8
 if (-not (Test-Path C:\Lab\.lab\secrets.json)) {
     [ordered]@{
-        GuestAdminPassword = New-LabPassword    # Administrator (Windows) / labadmin (Linux) in nested VMs; CATLAB\Administrator
+        GuestAdminPassword = New-LabPassword    # Administrator (Windows) / labadmin (Linux) in nested VMs; CALDOVA\Administrator
         DiscoveryUser      = 'catdiscovery'     # least-privilege account the appliance uses on the Hyper-V host
         DiscoveryPassword  = New-LabPassword
         AppPassword        = New-LabPassword    # PostgreSQL/RabbitMQ 'app', SMB 'svc_app', SQL 'sa'

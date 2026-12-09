@@ -1,6 +1,6 @@
 #!/bin/bash
 # catlab Linux role installer. Run once by cloud-init (runcmd) after packages are installed.
-# /etc/catlab/env provides ROLE, APP_PW and <SERVER>_IP style variables (e.g. CAT_PGSQL01).
+# /etc/catlab/env provides ROLE, APP_PW and <SERVER>_IP style variables (e.g. CALD_PGSQL01).
 set -euo pipefail
 set -a; . /etc/catlab/env; set +a
 log() { echo "[catlab-role] $*"; }
@@ -16,13 +16,13 @@ case "$ROLE" in
 
 web-proxy)
   cat > /var/www/html/index.html <<EOF
-<html><body><h1>Catlab Retail - public website (CAT-LNX01)</h1><p>catalyst-lab marker: debian-nginx</p>
+<html><body><h1>Caldova Insurance - public website (CALD-LNX01)</h1><p>catalyst-lab marker: debian-nginx</p>
 <ul><li><a href="/shop/">Shop</a></li><li><a href="/hr/">HR portal</a></li><li><a href="/time/">Timesheets</a></li></ul></body></html>
 EOF
   cat > /etc/nginx/sites-available/default <<EOF
-upstream catlab_shop { server ${CAT_WEB01}:80; keepalive 8; }
-upstream catlab_hr   { server ${CAT_HRWEB01}:80; keepalive 8; }
-upstream catlab_time { server ${CAT_TIME01}:80; keepalive 8; }
+upstream catlab_shop { server ${CALD_WEB01}:80; keepalive 8; }
+upstream catlab_hr   { server ${CALD_HRWEB01}:80; keepalive 8; }
+upstream catlab_time { server ${CALD_TIME01}:80; keepalive 8; }
 server {
   listen 80 default_server;
   root /var/www/html;
@@ -84,8 +84,8 @@ inventory-api)
 """Inventory API: GET / lists stock from PostgreSQL (inventory db) and counts hits in Redis."""
 import http.server, json, os, threading, time
 import psycopg2, redis
-PG = dict(host=os.environ['CAT_PGSQL01'], dbname='inventory', user='app', password=os.environ['APP_PW'], connect_timeout=5)
-R = redis.Redis(host=os.environ['CAT_CACHE01'], port=6379, socket_timeout=5)
+PG = dict(host=os.environ['CALD_PGSQL01'], dbname='inventory', user='app', password=os.environ['APP_PW'], connect_timeout=5)
+R = redis.Redis(host=os.environ['CALD_CACHE01'], port=6379, socket_timeout=5)
 lock = threading.Lock(); conn = None
 def db():
     global conn
@@ -139,11 +139,11 @@ orders-worker)
   mkdir -p /opt/orders
   cat > /opt/orders/worker.py <<'EOF'
 """Order worker: publishes simulated web orders to RabbitMQ, consumes them into PostgreSQL (fulfillment),
-and drops an invoice file on the CAT-FS01 'Invoices' SMB share every 5 minutes."""
+and drops an invoice file on the CALD-FS01 'Invoices' SMB share every 5 minutes."""
 import json, os, random, subprocess, threading, time
 import pika, psycopg2
 PW = os.environ['APP_PW']
-params = pika.ConnectionParameters(host=os.environ['CAT_MQ01'], credentials=pika.PlainCredentials('app', PW), heartbeat=30)
+params = pika.ConnectionParameters(host=os.environ['CALD_MQ01'], credentials=pika.PlainCredentials('app', PW), heartbeat=30)
 def producer():
     while True:
         try:
@@ -156,7 +156,7 @@ def producer():
 def consumer():
     while True:
         try:
-            db = psycopg2.connect(host=os.environ['CAT_PGSQL01'], dbname='fulfillment', user='app', password=PW, connect_timeout=5)
+            db = psycopg2.connect(host=os.environ['CALD_PGSQL01'], dbname='fulfillment', user='app', password=PW, connect_timeout=5)
             c = pika.BlockingConnection(params); ch = c.channel(); ch.queue_declare('orders', durable=True)
             def cb(chan, m, p, body):
                 o = json.loads(body); cur = db.cursor(); cur.execute('insert into orders(sku, qty) values (%s, %s)', (o['sku'], o['qty'])); db.commit(); chan.basic_ack(m.delivery_tag)
@@ -167,8 +167,8 @@ def invoices():
     while True:
         try:
             name = f'invoice-{int(time.time())}.txt'
-            open('/tmp/' + name, 'w').write(f'Catlab Retail invoice {name}\n')
-            subprocess.run(['smbclient', f"//{os.environ['CAT_FS01']}/Invoices", '-W', 'CAT-FS01', '-U', f'svc_app%{PW}', '-c', f'put /tmp/{name} {name}'], timeout=60, capture_output=True)
+            open('/tmp/' + name, 'w').write(f'Caldova Insurance invoice {name}\n')
+            subprocess.run(['smbclient', f"//{os.environ['CALD_FS01']}/Invoices", '-W', 'CALD-FS01', '-U', f'svc_app%{PW}', '-c', f'put /tmp/{name} {name}'], timeout=60, capture_output=True)
             os.remove('/tmp/' + name)
         except Exception:
             pass
@@ -199,12 +199,12 @@ legacy-edi)
 #!/bin/bash
 set -a; . /etc/catlab/env; set +a
 f=/srv/edi/outbound/edi-\$(date +%s).x12
-echo "ISA*00*CATLAB*PO*\$(date +%Y%m%d)~" > "\$f"
-smbclient "//\${CAT_FS01}/EDI-Inbox" -W CAT-FS01 -U "svc_app%\${APP_PW}" -c "put \$f \$(basename \$f)" >/dev/null 2>&1 && rm -f "\$f"
+echo "ISA*00*CALDOVA*PO*\$(date +%Y%m%d)~" > "\$f"
+smbclient "//\${CALD_FS01}/EDI-Inbox" -W CALD-FS01 -U "svc_app%\${APP_PW}" -c "put \$f \$(basename \$f)" >/dev/null 2>&1 && rm -f "\$f"
 EOF
   chmod 0755 /usr/local/bin/edi-drop.sh
   echo "*/5 * * * * root /usr/local/bin/edi-drop.sh" > /etc/cron.d/catlab-edi
-  marker_page 'Legacy EDI gateway (CAT-LEGACY01)' 'legacy-edi'
+  marker_page 'Legacy EDI gateway (CALD-LEGACY01)' 'legacy-edi'
   ;;
 
 *)

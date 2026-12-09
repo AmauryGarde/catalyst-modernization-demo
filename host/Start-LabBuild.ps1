@@ -13,10 +13,10 @@ $stages = @(
     @{ n = 'images';         f = '20-Build-BaseImages.ps1';      d = 'Download Windows Server 2022 eval VHD (9.5 GB) + Debian 12' }
     @{ n = 'render';         f = '25-Render-Estate.ps1';         d = 'Render cloud-init seeds and Windows role contexts' }
     @{ n = 'create';         f = '30-Create-NestedVMs.ps1';      d = 'Create 16 nested VMs' }
-    @{ n = 'dc';             f = '33-Configure-Estate.ps1';      a = @('-Stage', 'dc');      d = 'Promote CAT-DC01 (catlab.local)' }
+    @{ n = 'dc';             f = '33-Configure-Estate.ps1';      a = @('-Stage', 'dc');      d = 'Promote CALD-DC01 (caldova.local)' }
     @{ n = 'members';        f = '33-Configure-Estate.ps1';      a = @('-Stage', 'members'); d = 'Windows app roles + domain join' }
     @{ n = 'linux';          f = '33-Configure-Estate.ps1';      a = @('-Stage', 'linux');   d = 'Wait for Linux apps, detach cloud-init seeds' }
-    @{ n = 'appliance-prep'; f = '31-Prepare-Appliance.ps1';     d = 'Prepare CAT-APPLIANCE, download Catalyst installer' }
+    @{ n = 'appliance-prep'; f = '31-Prepare-Appliance.ps1';     d = 'Prepare CALD-APPLIANCE, download Catalyst installer' }
     @{ n = 'appliance';      f = '35-Install-Appliance.ps1';     d = 'Install the Catalyst (Azure Migrate) appliance software' }
 )
 

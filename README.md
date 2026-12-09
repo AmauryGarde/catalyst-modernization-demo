@@ -19,7 +19,7 @@ One repo, one command, **infrastructure and code in the same demo**:
  │    modernize CLI · gh · JDK 17 · Maven · Node 22 · psql · 13 legacy apps (cloned at a pinned commit)│
  │                                                                                                     │
  │  cmdemo-hv01  Hyper-V host (Windows, E8s v6, nested virt)         ◄── only profile full             │
- │    16 nested VMs "Catlab Retail" estate + Catalyst appliance + live dependencies                    │
+ │    16 nested VMs: Caldova core platform estate + Catalyst appliance + live deps                    │
  │                                                                                                     │
  │  ACR · Container Apps env · PostgreSQL Flexible · Log Analytics   ◄── only with -DeployTarget        │
  └─────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -60,8 +60,8 @@ VMs auto-shut down at 19:00 (`-AutoShutdownTime ''` to disable).
 | | `lite` (default) | `full` | `-DeployTarget` (either) |
 |---|---|---|---|
 | Modernization workstation + legacy Caldova stack | yes | yes | |
-| Catalyst via CSV import | yes | yes | |
-| Hyper-V estate, appliance, live dependencies, replication, test migration | | yes | |
+| Catalyst via CSV import (13 app servers) | yes | yes | |
+| Hyper-V core-platform estate (15 servers), appliance, live dependencies, replication, test migration | | yes | |
 | ACR, Container Apps env, PostgreSQL Flexible, Log Analytics | | | yes |
 | Approx. always-on cost / month | ~$174 | ~$960 | +~$22-27 |
 
@@ -93,8 +93,11 @@ product.
 ## Known limitations (honest list)
 
 * Auto (ASP.NET, IIS Express) is Windows-only; on the workstation only its database runs. Its source is still assessed.
-* The `full` Hyper-V estate is the generic "Catlab Retail" company, not the Caldova servers; the Caldova servers exist as
-  a CSV import. This is deliberate: nested-virtualizing 13 legacy stacks would triple the host size.
+* The `full` Hyper-V estate is the *core platform* of the same company (15 `CALD-*` servers: AD, file, SQL, PostgreSQL,
+  Redis, RabbitMQ, portals, claims worker, legacy EDI) with live dependencies; the 13 application servers are the CSV
+  import. Both land in one Catalyst project (31 servers, one domain `caldova.local`). The nested servers are stand-in
+  workloads (IIS marker sites, a small Python API), not the real Caldova app code, which runs on the workstation.
+  Nested-virtualizing the 13 real legacy stacks would triple the host size.
 * The Bicep was compiled and **ARM preflight-validated** (`az deployment group validate`, `lite` and `full` +
   `-DeployTarget`, Sweden Central), but not deployed end to end from the authoring environment: the workstation
   cloud-init script and the Hyper-V build have not been run here. Do a `lite` deploy a few days before any customer session.

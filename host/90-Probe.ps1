@@ -6,7 +6,7 @@ $tmIps = '__TMIPS__'.Split(',') | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$
 $cfg  = Get-Content C:\Lab\.lab\lab.settings.json -Raw | ConvertFrom-Json
 $sec  = Get-Content C:\Lab\.lab\secrets.json -Raw | ConvertFrom-Json
 $pw   = ConvertTo-SecureString $sec.GuestAdminPassword -AsPlainText -Force
-$nb   = if ($cfg.Company) { $cfg.Company.NetBios } else { 'CATLAB' }
+$nb   = if ($cfg.Company) { $cfg.Company.NetBios } else { 'CALDOVA' }
 function Get-Http([string]$Url) { try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 $Url).Content } catch { "ERR $($_.Exception.Message)" } }
 function Test-Port([string]$Ip, [int]$Port) {
     $c = New-Object Net.Sockets.TcpClient
@@ -65,8 +65,8 @@ $p.web   = (Get-Http 'http://192.168.100.20/') -match 'windows-iis'
 $p.lnx   = (Get-Http 'http://192.168.100.30/') -match 'debian-nginx'
 $p.proxy = (Get-Http 'http://192.168.100.30/shop/') -match 'windows-iis'
 $p.api   = (Get-Http 'http://192.168.100.31:8080/') -match '"items"'
-$p.inet  = [bool](Invoke-Guest CAT-WEB01 { (Test-NetConnection management.azure.com -Port 443 -WarningAction SilentlyContinue).TcpTestSucceeded })
-$p.asvc  = "$(Invoke-Guest CAT-APPLIANCE {
+$p.inet  = [bool](Invoke-Guest CALD-WEB01 { (Test-NetConnection management.azure.com -Port 443 -WarningAction SilentlyContinue).TcpTestSucceeded })
+$p.asvc  = "$(Invoke-Guest CALD-APPLIANCE {
     $s = Get-Service | Where-Object { $_.DisplayName -like 'Microsoft Azure*' }
     $down = ($s | Where-Object Status -ne 'Running').Name -join ','
     '{0}/{1}{2}' -f @($s | Where-Object Status -eq 'Running').Count, @($s).Count, $(if ($down) { " down: $down" }) })"
