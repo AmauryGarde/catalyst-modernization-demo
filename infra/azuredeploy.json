@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.40.2.10011",
-      "templateHash": "10066967764552524958"
+      "templateHash": "17893456010306303502"
     }
   },
   "parameters": {
@@ -79,7 +79,7 @@
     },
     "repoUrl": {
       "type": "string",
-      "defaultValue": "https://github.com/OWNER/catalyst-modernization-demo",
+      "defaultValue": "https://github.com/AmauryGarde/catalyst-modernization-demo",
       "metadata": {
         "description": "Public GitHub URL of THIS repo. The Hyper-V host downloads its scripts from here (profile=full)."
       }

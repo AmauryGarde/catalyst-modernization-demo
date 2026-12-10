@@ -44,7 +44,7 @@ param hostVmSize string = 'Standard_E8s_v6'
 param hostDataDiskGB int = 512
 
 @description('Public GitHub URL of THIS repo. The Hyper-V host downloads its scripts from here (profile=full).')
-param repoUrl string = 'https://github.com/OWNER/catalyst-modernization-demo'
+param repoUrl string = 'https://github.com/AmauryGarde/catalyst-modernization-demo'
 
 @description('Branch or tag of repoUrl to deploy.')
 param repoRef string = 'main'

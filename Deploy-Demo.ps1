@@ -48,7 +48,7 @@ if ($Profile -eq 'full' -and -not $RepoUrl) {
     if ($RepoUrl) { $RepoUrl = $RepoUrl -replace '\.git$', '' -replace '^git@github\.com:', 'https://github.com/' }
     if (-not $RepoUrl -or $RepoUrl -match 'OWNER') { throw "Profile 'full' needs -RepoUrl: the public GitHub URL of this repo (the Hyper-V host downloads its build scripts from it)." }
 }
-if (-not $RepoUrl) { $RepoUrl = 'https://github.com/OWNER/catalyst-modernization-demo' }
+if (-not $RepoUrl) { $RepoUrl = 'https://github.com/AmauryGarde/catalyst-modernization-demo' }
 
 Set-LabLocalSettings @{
     SubscriptionId = $sub; ResourceGroup = $ResourceGroup; Location = $Location; HostVmSize = $HostVmSize

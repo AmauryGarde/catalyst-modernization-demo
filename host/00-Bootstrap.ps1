@@ -4,7 +4,7 @@
 #   3. installs Hyper-V + DHCP, registers the CatalystLabBuild startup task, reboots
 # The build continues after the reboot (host\Start-LabBuild.ps1). Progress: C:\Lab\status.json, C:\Lab\logs.
 param(
-    [string]$RepoUrl = 'https://github.com/OWNER/catalyst-modernization-demo',
+    [string]$RepoUrl = 'https://github.com/AmauryGarde/catalyst-modernization-demo',
     [string]$RepoRef = 'main',
     [string]$AcceptSqlExpressLicense = '0'
 )
