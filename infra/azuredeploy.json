@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.40.2.10011",
-      "templateHash": "17893456010306303502"
+      "templateHash": "6763654460660401923"
     }
   },
   "parameters": {
@@ -117,6 +117,20 @@
         "description": "Developer is free (browser SSH/RDP to one VM at a time, not in every region). Standard adds native-client tunnels."
       }
     },
+    "usePublicIp": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Create a Standard public IP per VM for outbound internet (no inbound rules either way). Some managed tenants block public IPs; false relies on default outbound access instead."
+      }
+    },
+    "targetLocation": {
+      "type": "string",
+      "defaultValue": "northeurope",
+      "metadata": {
+        "description": "Region for the Container Apps environment and PostgreSQL server. Both hit capacity errors in swedencentral (ManagedEnvironmentCapacityHeavyUsageError, RegionalAllocationFailed), so they are decoupled from the main region."
+      }
+    },
     "autoShutdownTime": {
       "type": "string",
       "defaultValue": "1900",
@@ -175,7 +189,8 @@
               "addressPrefix": "10.50.1.0/24",
               "networkSecurityGroup": {
                 "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-nsg', parameters('prefix')))]"
-              }
+              },
+              "defaultOutboundAccess": "[not(parameters('usePublicIp'))]"
             }
           },
           {
@@ -190,7 +205,8 @@
               "addressPrefix": "10.50.3.0/24",
               "networkSecurityGroup": {
                 "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-nsg', parameters('prefix')))]"
-              }
+              },
+              "defaultOutboundAccess": "[not(parameters('usePublicIp'))]"
             }
           },
           {
@@ -206,6 +222,7 @@
       ]
     },
     {
+      "condition": "[parameters('usePublicIp')]",
       "type": "Microsoft.Network/publicIPAddresses",
       "apiVersion": "2023-11-01",
       "name": "[format('{0}-pip', variables('wsVmName'))]",
@@ -233,9 +250,7 @@
                 "id": "[format('{0}/subnets/snet-workstation', resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix'))))]"
               },
               "privateIPAllocationMethod": "Dynamic",
-              "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName')))]"
-              }
+              "publicIPAddress": "[if(parameters('usePublicIp'), createObject('id', resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName')))), null())]"
             }
           }
         ]
@@ -315,7 +330,7 @@
       ]
     },
     {
-      "condition": "[variables('deployLab')]",
+      "condition": "[and(variables('deployLab'), parameters('usePublicIp'))]",
       "type": "Microsoft.Network/publicIPAddresses",
       "apiVersion": "2023-11-01",
       "name": "[format('{0}-pip', variables('hostVmName'))]",
@@ -345,9 +360,7 @@
                 "id": "[format('{0}/subnets/snet-host', resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix'))))]"
               },
               "privateIPAllocationMethod": "Dynamic",
-              "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('hostVmName')))]"
-              }
+              "publicIPAddress": "[if(parameters('usePublicIp'), createObject('id', resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('hostVmName')))), null())]"
             }
           }
         ]
@@ -530,7 +543,7 @@
       "type": "Microsoft.App/managedEnvironments",
       "apiVersion": "2024-03-01",
       "name": "[format('{0}-aca-env', parameters('prefix'))]",
-      "location": "[parameters('location')]",
+      "location": "[parameters('targetLocation')]",
       "tags": "[variables('tags')]",
       "properties": {
         "appLogsConfiguration": {
@@ -549,8 +562,8 @@
       "condition": "[parameters('deployTarget')]",
       "type": "Microsoft.DBforPostgreSQL/flexibleServers",
       "apiVersion": "2023-12-01-preview",
-      "name": "[format('{0}-pg-{1}', parameters('prefix'), take(variables('unique'), 6))]",
-      "location": "[parameters('location')]",
+      "name": "[format('{0}-pg-{1}-{2}', parameters('prefix'), take(variables('unique'), 6), parameters('targetLocation'))]",
+      "location": "[parameters('targetLocation')]",
       "tags": "[variables('tags')]",
       "sku": {
         "name": "Standard_B1ms",
@@ -558,6 +571,7 @@
       },
       "properties": {
         "version": "16",
+        "availabilityZone": "1",
         "administratorLogin": "[parameters('adminUsername')]",
         "administratorLoginPassword": "[parameters('adminPassword')]",
         "storage": {
@@ -579,13 +593,13 @@
       "condition": "[parameters('deployTarget')]",
       "type": "Microsoft.DBforPostgreSQL/flexibleServers/firewallRules",
       "apiVersion": "2023-12-01-preview",
-      "name": "[format('{0}/{1}', format('{0}-pg-{1}', parameters('prefix'), take(variables('unique'), 6)), 'workstation')]",
+      "name": "[format('{0}/{1}', format('{0}-pg-{1}-{2}', parameters('prefix'), take(variables('unique'), 6), parameters('targetLocation')), if(parameters('usePublicIp'), 'workstation', 'AllowAzureServices'))]",
       "properties": {
-        "startIpAddress": "[reference(resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName'))), '2023-11-01').ipAddress]",
-        "endIpAddress": "[reference(resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName'))), '2023-11-01').ipAddress]"
+        "startIpAddress": "[if(parameters('usePublicIp'), reference(resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName'))), '2023-11-01').ipAddress, '0.0.0.0')]",
+        "endIpAddress": "[if(parameters('usePublicIp'), reference(resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName'))), '2023-11-01').ipAddress, '0.0.0.0')]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-pg-{1}', parameters('prefix'), take(variables('unique'), 6)))]",
+        "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-pg-{1}-{2}', parameters('prefix'), take(variables('unique'), 6), parameters('targetLocation')))]",
         "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-pip', variables('wsVmName')))]"
       ]
     }
@@ -613,7 +627,7 @@
     },
     "postgresServer": {
       "type": "string",
-      "value": "[if(parameters('deployTarget'), format('{0}-pg-{1}', parameters('prefix'), take(variables('unique'), 6)), '')]"
+      "value": "[if(parameters('deployTarget'), format('{0}-pg-{1}-{2}', parameters('prefix'), take(variables('unique'), 6), parameters('targetLocation')), '')]"
     },
     "note": {
       "type": "string",

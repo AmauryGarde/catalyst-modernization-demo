@@ -21,6 +21,8 @@ param(
     [string]$ResourceGroup = 'rg-cmdemo',
     [ValidateSet('lite', 'full')][string]$Profile = 'lite',
     [switch]$DeployTarget,
+    [switch]$UsePublicIp,
+    [string]$TargetLocation = 'northeurope',
     [string]$WorkstationVmSize = 'Standard_D4s_v5',
     [string]$HostVmSize = 'Standard_E8s_v6',
     [switch]$AcceptSqlExpressLicense,
@@ -91,7 +93,7 @@ function Invoke-DemoDeployment([string]$Bastion) {
     $p = @{
         location = $Location; profile = $Profile; deployTarget = [bool]$DeployTarget; workstationVmSize = $WorkstationVmSize
         hostVmSize = $HostVmSize; adminPassword = $sec.HostAdminPassword; acceptSqlExpressLicense = [bool]$AcceptSqlExpressLicense
-        bastionSku = $Bastion; autoShutdownTime = $AutoShutdownTime; repoUrl = $RepoUrl; repoRef = $RepoRef
+        bastionSku = $Bastion; autoShutdownTime = $AutoShutdownTime; repoUrl = $RepoUrl; repoRef = $RepoRef; usePublicIp = [bool]$UsePublicIp; targetLocation = $TargetLocation
     }
     $doc = @{ '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'; contentVersion = '1.0.0.0'
               parameters = @{}; }
@@ -99,11 +101,14 @@ function Invoke-DemoDeployment([string]$Bastion) {
     $pf = Join-Path $LabDir 'deploy.parameters.json'
     $doc | ConvertTo-Json -Depth 6 | Set-Content $pf -Encoding utf8; Protect-LabFile $pf
     try {
-        $verb = if ($WhatIf) { @('what-if') } else { @('create') }
-        $out = az deployment group @verb -g $ResourceGroup -n cmdemo --subscription $sub `
+        $verb = if ($WhatIf) { 'what-if' } else { 'create' }
+        # Bicep warnings arrive on stderr; do not let them turn into terminating errors.
+        $ErrorActionPreference = 'Continue'
+        $out = az deployment group $verb -g $ResourceGroup -n cmdemo --subscription $sub `
             --template-file (Join-Path $PSScriptRoot 'infra/main.bicep') --parameters "@$pf" -o json 2>&1
-        [pscustomobject]@{ ok = ($LASTEXITCODE -eq 0); text = ($out | ForEach-Object { "$_" }) -join "`n" }
-    } finally { Remove-Item $pf -ErrorAction SilentlyContinue }
+        $rc = $LASTEXITCODE
+        [pscustomobject]@{ ok = ($rc -eq 0); rc = $rc; text = ($out | ForEach-Object { "$_" }) -join "`n" }
+    } finally { $ErrorActionPreference = 'Stop'; Remove-Item $pf -ErrorAction SilentlyContinue }
 }
 
 Write-Step "Deploying profile '$Profile'$(if ($DeployTarget) { ' + target landing zone' }) (Bastion $BastionSku)"
@@ -112,7 +117,7 @@ if (-not $r.ok -and $BastionSku -eq 'Developer' -and $r.text -match '(?i)bastion
     Write-Warning 'Bastion Developer SKU is not available here; retrying with Basic (~$0.19/hr).'
     $r = Invoke-DemoDeployment 'Basic'
 }
-if (-not $r.ok) { throw "Deployment failed:`n$($r.text)" }
+if (-not $r.ok) { throw "Deployment failed (az exit code $($r.rc)):`n$($r.text)" }
 if ($WhatIf) { $r.text; return }
 Write-Ok 'Infrastructure deployed'
 Set-LabState @{ DeployedUtc = (Get-Date).ToUniversalTime().ToString('s'); Profile = $Profile }

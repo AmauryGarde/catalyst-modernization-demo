@@ -59,6 +59,12 @@ param acceptSqlExpressLicense bool = false
 @description('Developer is free (browser SSH/RDP to one VM at a time, not in every region). Standard adds native-client tunnels.')
 param bastionSku string = 'Developer'
 
+@description('Create a Standard public IP per VM for outbound internet (no inbound rules either way). Some managed tenants block public IPs; false relies on default outbound access instead.')
+param usePublicIp bool = false
+
+@description('Region for the Container Apps environment and PostgreSQL server. Both hit capacity errors in swedencentral (ManagedEnvironmentCapacityHeavyUsageError, RegionalAllocationFailed), so they are decoupled from the main region.')
+param targetLocation string = 'northeurope'
+
 @description('Daily auto-shutdown time (HHmm, 24h) for the VMs. Empty string disables it. Biggest single cost control.')
 param autoShutdownTime string = '1900'
 
@@ -88,9 +94,9 @@ resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
   properties: {
     addressSpace: { addressPrefixes: ['10.50.0.0/16'] }
     subnets: [
-      { name: 'snet-host', properties: { addressPrefix: '10.50.1.0/24', networkSecurityGroup: { id: nsg.id } } }
+      { name: 'snet-host', properties: { addressPrefix: '10.50.1.0/24', networkSecurityGroup: { id: nsg.id }, defaultOutboundAccess: !usePublicIp } }
       { name: 'snet-migrated', properties: { addressPrefix: '10.50.2.0/24' } } // test-migrated VMs land here
-      { name: 'snet-workstation', properties: { addressPrefix: '10.50.3.0/24', networkSecurityGroup: { id: nsg.id } } }
+      { name: 'snet-workstation', properties: { addressPrefix: '10.50.3.0/24', networkSecurityGroup: { id: nsg.id }, defaultOutboundAccess: !usePublicIp } }
       { name: 'AzureBastionSubnet', properties: { addressPrefix: '10.50.255.0/26' } }
     ]
   }
@@ -99,7 +105,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
 // ---------------------------------------------------------------------------------------------------
 // Modernization workstation (always deployed)
 // ---------------------------------------------------------------------------------------------------
-resource wsPip 'Microsoft.Network/publicIPAddresses@2023-11-01' = {
+resource wsPip 'Microsoft.Network/publicIPAddresses@2023-11-01' = if (usePublicIp) {
   name: '${wsVmName}-pip' // outbound internet only (image pulls, package feeds); the NSG allows no inbound
   location: location
   tags: tags
@@ -118,7 +124,7 @@ resource wsNic 'Microsoft.Network/networkInterfaces@2023-11-01' = {
         properties: {
           subnet: { id: '${vnet.id}/subnets/snet-workstation' }
           privateIPAllocationMethod: 'Dynamic'
-          publicIPAddress: { id: wsPip.id }
+          publicIPAddress: usePublicIp ? { id: wsPip.id } : null
         }
       }
     ]
@@ -163,7 +169,7 @@ resource wsShutdown 'Microsoft.DevTestLab/schedules@2018-09-15' = if (!empty(aut
 // ---------------------------------------------------------------------------------------------------
 // Hyper-V "on-premises" lab host (profile = full)
 // ---------------------------------------------------------------------------------------------------
-resource hostPip 'Microsoft.Network/publicIPAddresses@2023-11-01' = if (deployLab) {
+resource hostPip 'Microsoft.Network/publicIPAddresses@2023-11-01' = if (deployLab && usePublicIp) {
   name: '${hostVmName}-pip'
   location: location
   tags: tags
@@ -183,7 +189,7 @@ resource hostNic 'Microsoft.Network/networkInterfaces@2023-11-01' = if (deployLa
         properties: {
           subnet: { id: '${vnet.id}/subnets/snet-host' }
           privateIPAllocationMethod: 'Dynamic'
-          publicIPAddress: { id: hostPip.id }
+          publicIPAddress: usePublicIp ? { id: hostPip.id } : null
         }
       }
     ]
@@ -307,7 +313,7 @@ resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = if (deployTar
 
 resource acaEnv 'Microsoft.App/managedEnvironments@2024-03-01' = if (deployTarget) {
   name: '${prefix}-aca-env'
-  location: location
+  location: targetLocation
   tags: tags
   properties: {
     appLogsConfiguration: {
@@ -321,12 +327,13 @@ resource acaEnv 'Microsoft.App/managedEnvironments@2024-03-01' = if (deployTarge
 }
 
 resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview' = if (deployTarget) {
-  name: '${prefix}-pg-${take(unique, 6)}'
-  location: location
+  name: '${prefix}-pg-${take(unique, 6)}-${targetLocation}'
+  location: targetLocation
   tags: tags
   sku: { name: 'Standard_B1ms', tier: 'Burstable' }
   properties: {
     version: '16'
+    availabilityZone: '1' // unpinned requests landed in a zone without B1ms capacity (RegionalAllocationFailed)
     administratorLogin: adminUsername
     administratorLoginPassword: adminPassword
     storage: { storageSizeGB: 32 }
@@ -336,13 +343,14 @@ resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview' = if 
   }
 }
 
-// Only the workstation (where the Oracle -> PostgreSQL conversion is validated) can reach the server.
+// With a public IP only the workstation can reach the server. Without one, the workstation egresses from a
+// Microsoft-owned address, so the only option short of private networking is the Azure-services rule (0.0.0.0).
 resource pgWorkstationRule 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-12-01-preview' = if (deployTarget) {
   parent: pg
-  name: 'workstation'
+  name: usePublicIp ? 'workstation' : 'AllowAzureServices'
   properties: {
-    startIpAddress: wsPip.properties.ipAddress
-    endIpAddress: wsPip.properties.ipAddress
+    startIpAddress: usePublicIp ? wsPip.properties.ipAddress : '0.0.0.0'
+    endIpAddress: usePublicIp ? wsPip.properties.ipAddress : '0.0.0.0'
   }
 }
 

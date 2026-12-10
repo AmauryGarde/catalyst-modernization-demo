@@ -28,9 +28,15 @@ One repo, one command, **infrastructure and code in the same demo**:
 
 ## Quick start
 
-Region note: the default is `swedencentral` (the template preflight-validated there). `westeurope`, `francecentral`
-and `northeurope` lacked capacity or new-customer access on the authoring subscription, so pick a `-Location` that has
-D4s v5 (and E8s v6 for `full`); the script's preflight checks this.
+Region notes (learned from a real deployment on a managed MCAP tenant):
+- The default is `swedencentral` for the VMs. `westeurope`, `francecentral` and `northeurope` lacked new-customer access
+  or D4s v5 capacity on the authoring subscription; the script's preflight checks the size and quota.
+- Container Apps environments and PostgreSQL (`-DeployTarget`) hit capacity errors in `swedencentral`, so they go to
+  `-TargetLocation` (default `northeurope`).
+- **No public IPs by default.** Some managed tenants block them (`AllowBringYourOwnPublicIpAddress`). VMs use default
+  outbound access on their subnets and the NSG allows no inbound traffic. Pass `-UsePublicIp` to use Standard public
+  IPs instead. Without them, the PostgreSQL firewall uses the Azure-services rule (0.0.0.0) because the workstation's
+  egress address is not stable.
 
 Prereqs: Azure CLI, PowerShell 7, Owner/Contributor on a subscription, vCPU quota (4 for `lite`, +8 for `full`), a
 tenant with Azure Copilot / Catalyst agent enabled, a GitHub Copilot subscription.
@@ -98,6 +104,8 @@ product.
   import. Both land in one Catalyst project (31 servers, one domain `caldova.local`). The nested servers are stand-in
   workloads (IIS marker sites, a small Python API), not the real Caldova app code, which runs on the workstation.
   Nested-virtualizing the 13 real legacy stacks would triple the host size.
-* The Bicep was compiled and **ARM preflight-validated** (`az deployment group validate`, `lite` and `full` +
-  `-DeployTarget`, Sweden Central), but not deployed end to end from the authoring environment: the workstation
-  cloud-init script and the Hyper-V build have not been run here. Do a `lite` deploy a few days before any customer session.
+* **Tested:** `./Deploy-Demo.ps1 -Location swedencentral -DeployTarget` (profile `lite`) was deployed end to end on a
+  real tenant. The workstation built itself in ~7 min (Docker, SQL Server, Oracle XE and the Home app healthy, `modernize`
+  1.0.95, `gh`, JDK 17, Node 22, `caldova-workcopy` generated 13 repo entries) and could reach the PostgreSQL target.
+  **Not tested:** the `full` profile (Hyper-V build, appliance, the renamed `CALD-*` estate): ARM preflight only. Run it
+  once before relying on it.
