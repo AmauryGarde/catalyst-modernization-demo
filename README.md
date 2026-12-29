@@ -61,11 +61,53 @@ Control cost:
 
 VMs auto-shut down at 19:00 (`-AutoShutdownTime ''` to disable).
 
-### Pasting into the appliance (profile `full`)
+## Step by step: the appliance demo (profile `full`)
 
-When you open the `CALD-APPLIANCE` shortcut on the Hyper-V host desktop, tick **Clipboard** in the Remote Desktop
-connection prompt to allow access to it, then connect. Without it you can't paste the project key into the appliance.
-If the session is already open, close it, reopen the shortcut, and copy the text again on the host.
+Details for every portal step are in [`docs/lab/portal-steps.md`](docs/lab/portal-steps.md).
+
+1. **Deploy** into a new resource group. Don't deploy `full` over an existing `lite` group (the deployment fails).
+   The GitHub repo must be **public**, because the Hyper-V host downloads its scripts from it. `-AcceptSqlExpressLicense`
+   accepts Microsoft's SQL Server Express terms and installs SQL on `CALD-SQL01`.
+   ```powershell
+   az login
+   ./Deploy-Demo.ps1 -Profile full -DeployTarget -ResourceGroup rg-cmdemo-full -AcceptSqlExpressLicense `
+     -RepoUrl https://github.com/<you>/catalyst-modernization-demo
+   ```
+2. **Wait for the lab to build** (about 100 minutes), then check it. Project, discovery, assessment and replication
+   checks fail until you have done the portal steps.
+   ```powershell
+   ./scripts/Get-LabStatus.ps1 -Wait
+   ./tests/Test-CatalystLab.ps1
+   ./scripts/Get-LabCredentials.ps1     # all passwords
+   ```
+3. **Create the Catalyst project** in the lab resource group, with public endpoint connectivity.
+4. **Generate the appliance key:** project -> Discover -> virtualized with Hyper-V -> name (14 characters max) ->
+   Generate key.
+5. **Open the appliance:** Azure portal -> `cmdemo-hv01` -> Connect -> Bastion (`labadmin`), then the `CALD-APPLIANCE`
+   shortcut on the desktop (`Administrator`). Tick **Clipboard** in the Remote Desktop connection prompt, otherwise you
+   can't paste the key.
+6. **Register:** `https://localhost:44368` -> wait for prerequisites and auto-update -> paste the key -> Verify ->
+   Login. If services fail to update or keep crashing, see
+   [troubleshooting](docs/lab/troubleshooting.md#catalyst-appliance).
+7. **Start discovery:** `./scripts/03-Configure-ApplianceDiscovery.ps1` (needs `az login`).
+8. **Import the 13 application servers** into the same project: Discover -> Import using CSV ->
+   `estate/caldova-estate-import.csv`.
+9. **Assess and plan**, then follow [`docs/01-runbook.md`](docs/01-runbook.md).
+
+### Stop and start between sessions
+
+`Set-DemoPower.ps1` handles the VMs only. Stop and start PostgreSQL (`-DeployTarget`) separately. Azure restarts a
+stopped flexible server by itself after 7 days.
+
+```powershell
+$rg = 'rg-cmdemo-full'
+$pg = az postgres flexible-server list -g $rg --query "[0].name" -o tsv
+./scripts/Set-DemoPower.ps1 -Action Start
+az postgres flexible-server start -g $rg -n $pg     # 'stop' when you finish, with -Action Stop
+```
+
+The script uses the resource group of your last deployment (`lab.settings.local.json`). After a start, give the 16
+nested VMs about 10 minutes, then check that the appliance services are running.
 
 ## Profiles
 
@@ -113,5 +155,6 @@ product.
 * **Tested:** `./Deploy-Demo.ps1 -Location swedencentral -DeployTarget` (profile `lite`) was deployed end to end on a
   real tenant. The workstation built itself in ~7 min (Docker, SQL Server, Oracle XE and the Home app healthy, `modernize`
   1.0.95, `gh`, JDK 17, Node 22, `caldova-workcopy` generated 13 repo entries) and could reach the PostgreSQL target.
-  **Not tested:** the `full` profile (Hyper-V build, appliance, the renamed `CALD-*` estate): ARM preflight only. Run it
-  once before relying on it.
+  The `full` profile was also built on that tenant and the appliance registered. It needed manual fixes (see
+  [troubleshooting](docs/lab/troubleshooting.md)): zero-filled files in Windows guests, and appliance services crashing.
+  **Not yet verified:** discovery results, assessment, replication and test migration.

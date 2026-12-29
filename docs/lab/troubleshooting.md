@@ -32,11 +32,43 @@
 | Run Command returns at most 4 KB of output. | The inventory export is gzip + base64 encoded. |
 | Corporate devices often block SSH/RDP to public IPs. | Every host action uses Azure Run Command, and the NSG has no inbound rules. |
 
-## Catalyst / appliance
+## Catalyst appliance
+
+### Services crash, fail to update, or "Could not deploy the required Azure artifacts"
+
+Seen on this lab (nested VM on an Intel Emerald Rapids host): appliance services exit with .NET error `0x80131506`
+(Application log), the auto-update reports *Failed to update some appliance services* (MSI error 1920), and MySQL,
+PostgreSQL, Oracle and storage discovery show deployment errors.
+
+Turning off hardware shadow stacks (CET) for the appliance's own executables stopped the crashes of the services
+tested. **This disables a Windows exploit protection** for those programs: use it in this disposable lab only. In an
+administrator PowerShell **inside CALD-APPLIANCE**:
+
+```powershell
+Get-ChildItem 'C:\Program Files\Microsoft Azure*','C:\Program Files\Azure Site Recovery*' -Recurse -Filter *.exe |
+  Select-Object -Expand Name -Unique | ForEach-Object { Set-ProcessMitigation -Name $_ -Disable UserShadowStack }
+Get-Service | Where-Object { $_.DisplayName -match 'Microsoft Azure' -and $_.StartType -eq 'Automatic' } | Start-Service
+```
+
+Then refresh the configuration manager and rerun the prerequisites. Run the commands again if the update adds new
+executables. To undo, use `-Remove` instead of `-Disable UserShadowStack`.
+
+### Services stopped after a VM start
+
+All 16 nested VMs boot at once and appliance services can time out. Wait about 10 minutes, then run the
+`Get-Service ... | Start-Service` line above on CALD-APPLIANCE.
+
+### Zero-filled files in Windows guests
+
+On one build, some files inside guests (the appliance installer zip and script, `C:\catlab\deps.json`, an IIS
+`index.html`) were full-length but all zero bytes. The cause is unknown. Symptoms: the `appliance` stage fails, or
+dependency checks show `0/0`. Delete and re-download the installer zip on CALD-APPLIANCE, rewrite the affected files
+from `C:\Lab\.lab\ctx\<NAME>.json`, then run `Start-ScheduledTask CatalystLabBuild` on the host.
 
 | Symptom | Fix |
 |---|---|
-| Appliance services stopped after registration starts | The appliance auto-updates its agents during the prerequisite checks. Wait, or run `Restart-Service amhv*, amsqlsvc, amwebappsvc` on CALD-APPLIANCE. |
+| CALD-SQL01 port 1433 check fails; WEB01, TIME01, BI01 show a missing dependency | SQL Express was not installed. Deploy with `-AcceptSqlExpressLicense`. |
+| Can't paste into CALD-APPLIANCE | Use the desktop `.rdp` shortcut and tick **Clipboard** in the connection prompt. |
 | Hyper-V host validation fails | Use IP `192.168.100.1` with the `catdiscovery` account from `Get-LabCredentials.ps1`. WinRM 5985/5986 is open to the lab subnet only. |
 | Windows servers show **Validation failed** / `CredentialNotProvided`; software inventory stuck at ~50% | The domain credential didn't validate. `ActiveDirectoryServerUnavailable` means the workgroup appliance can't resolve the domain: point its DNS at CALD-DC01 (the build does this). `InValid` means the username format is wrong: use domain `caldova.local` + username `Administrator`. Adding a **Windows (Non-domain)** `Administrator` credential also works. `scripts/03-Configure-ApplianceDiscovery.ps1` sets all of this up. |
 | No dependency data | Needs validated guest credentials. Linux data appears first. The map fills in over a few hours of collection. |
