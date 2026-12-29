@@ -13,6 +13,7 @@ Catalyst still runs on the Azure Migrate engine, and some blades and Learn pages
 2. Open the appliance:
    - Portal → lab RG → **cmdemo-hv01** → **Connect → Bastion**, signing in as `labadmin` with the host password.
    - On the host, open **Hyper-V Manager** → **CALD-APPLIANCE** → **Connect**, signing in as `Administrator` with the guest password.
+   - To paste into the appliance, use the `CALD-APPLIANCE` `.rdp` shortcut on the host desktop and tick **Clipboard** in the connection prompt.
 3. **Register it.** Open **Azure Migrate Appliance Configuration Manager** (desktop shortcut, or `https://localhost:44368`).
    - Let the prerequisite checks and the auto-update finish.
    - Paste the key → **Verify** → **Login**, and complete the device-code sign-in with your Azure account.

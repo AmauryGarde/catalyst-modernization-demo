@@ -61,6 +61,12 @@ Control cost:
 
 VMs auto-shut down at 19:00 (`-AutoShutdownTime ''` to disable).
 
+### Pasting into the appliance (profile `full`)
+
+When you open the `CALD-APPLIANCE` shortcut on the Hyper-V host desktop, tick **Clipboard** in the Remote Desktop
+connection prompt to allow access to it, then connect. Without it you can't paste the project key into the appliance.
+If the session is already open, close it, reopen the shortcut, and copy the text again on the host.
+
 ## Profiles
 
 | | `lite` (default) | `full` | `-DeployTarget` (either) |
