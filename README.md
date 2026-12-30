@@ -90,11 +90,14 @@ Details for every portal step are in [`docs/lab/portal-steps.md`](docs/lab/porta
    Login. If services fail to update or keep crashing, see
    [troubleshooting](docs/lab/troubleshooting.md#catalyst-appliance).
 7. **Start discovery:** `./scripts/03-Configure-ApplianceDiscovery.ps1` (needs `az login`).
-8. **Import the other application servers** into the same project: Discover -> Import using CSV ->
-   `estate/caldova-estate-import-full.csv` (leaves out Auto, which is discovered live).
+8. **Pre-build the Catalyst content** (CSV import of the other application servers, group, Azure VM assessment,
+   business case):
+   ```powershell
+   ./scripts/Initialize-CatalystDemo.ps1
+   ```
 9. **Link the code:** add GitHub Copilot modernization code insights to the `CaldovaAuto` web app
-   ([`docs/03-code-insights.md`](docs/03-code-insights.md)).
-10. **Assess and plan**, then follow [`docs/01-runbook.md`](docs/01-runbook.md).
+   ([`docs/03-code-insights.md`](docs/03-code-insights.md)). This runs GitHub Copilot and needs your sign-in.
+10. **Review and plan**, then follow [`docs/01-runbook.md`](docs/01-runbook.md).
 
 ### Stop and start between sessions
 

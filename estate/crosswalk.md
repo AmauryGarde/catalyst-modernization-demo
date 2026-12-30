@@ -7,7 +7,7 @@ Import it in Catalyst (**Discover -> Import using CSV**) and the servers you ass
 source code the Modernize CLI assesses on the workstation (`/opt/caldova/caldova-ignite-demo/apps/<app>`).
 
 The utilization, disk and network columns are filled in so the business case right-sizes instead of sizing as-is.
-Servers are typed `Virtual` on `VMware` (a CSV import without a server type / hypervisor shows virtualization as
+Servers are typed `Virtual` on `Vmware` (the importer rejects `VMware`) (a CSV import without a server type / hypervisor shows virtualization as
 "Not applicable" in the business case). Before the demo, re-download the
 [official CSV template](https://go.microsoft.com/fwlink/?linkid=2109031), diff the header row and check the
 OS name strings (`Ubuntu Linux`, `Red Hat Enterprise Linux 7`, ...) against the supported list.
