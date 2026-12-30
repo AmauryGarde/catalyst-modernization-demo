@@ -3,6 +3,7 @@
   Pre-builds what can be scripted in an existing Catalyst project, after the appliance has discovered the lab:
     1. a group of the discovered servers and an Azure VM assessment (as on-premises sizing)
     2. a business case
+    3. a web app (PaaS) assessment and a PaaS-first business case
   Idempotent. Creating the project and registering the appliance stay manual (portal + Azure device sign-in).
   CSV import is not scripted: an API upload was accepted but did not show in the portal, so use the portal.
 .EXAMPLE
@@ -95,3 +96,42 @@ if (-not $bc) {
     $bc = Invoke-Arm put $bcPath @{ properties = @{ settings = @{ commonSettings = $settings; azureSettings = $settings } } }
 }
 Write-Ok "Business case 'caldova' requested (the report takes a while to compute; check it in the portal)"
+
+# --- 3. Modernize: web app assessment (PaaS) + PaaS-first business case --------------------------------
+Write-Step 'PaaS assessment + business case'
+$webSite = $resources | Where-Object type -eq 'Microsoft.OffAzure/MasterSites' | Select-Object -First 1
+$master = Invoke-Arm get "$($webSite.id)?api-version=2023-06-06"
+$sites = @($master.properties.nestedSites) | Where-Object { $_ -match '/WebAppSites/' }
+$apps = @($sites | ForEach-Object { Get-ArmList "$_/IisWebApplications?api-version=2023-06-06" } |
+    Where-Object { $_.properties.displayName -ne 'Microsoft Azure Appliance Configuration Manager' })
+if (-not $apps) { Write-Warning 'No web apps discovered yet; skipping the web app assessment.' }
+else {
+    $webPath = "$ap/webAppAssessments/caldova-modernize-webapp?api-version=2024-03-03-preview"
+    $web = try { Invoke-Arm get $webPath } catch { $null }
+    if (-not $web) {
+        $list = ($apps | ForEach-Object { '"{0}"' -f $_.id.ToLower() }) -join ','
+        $null = Invoke-Arm put $webPath @{ properties = @{
+            scope = @{ scopeType = 'AzureResourceGraphQuery'; azureResourceGraphQuery = "migrateresources | where id in~ ($list) | extend id = tolower(id) | sort by id" }
+            settings = @{
+                azureLocation = $AzureLocation; currency = $Currency; environmentType = 'Production'; scalingFactor = 1; discountPercentage = 0
+                sizingCriterion = 'PerformanceBased'; azureSecurityOfferingType = 'MDC'
+                appSvcNativeSettings = @{ isolationRequired = $false }; appSvcContainerSettings = @{ isolationRequired = $false }; appSvcManagedInstanceSettings = @{ isolationRequired = $false }
+                savingsSettings = @{ savingsOptions = 'SavingsPlan3Year'; azureOfferCode = 'SavingsPlan3Year' }
+                billingSettings = @{ licensingProgram = 'Retail' }
+                performanceData = @{ timeRange = 'Day'; percentile = 'Percentile95' }
+            } } }
+    }
+    for ($i = 0; $i -lt 30; $i++) {
+        $web = Invoke-Arm get $webPath
+        if ($web.properties.details.status -in 'Completed', 'Invalid') { break }
+        Start-Sleep -Seconds 10
+    }
+    Write-Ok "Web app assessment caldova-modernize-webapp: $($web.properties.details.status) ($($apps.Count) web apps)"
+}
+$paasPath = "$ap/businessCases/caldova-modernize?api-version=2023-04-01-preview"
+$paas = try { Invoke-Arm get $paasPath } catch { $null }
+if (-not $paas) {
+    $settings = @{ targetLocation = $AzureLocation; currency = $Currency; businessCaseType = 'OptimizeForPaas'; workloadDiscoverySource = 'Appliance'; savingsOption = 'RI3Year' }
+    $null = Invoke-Arm put $paasPath @{ properties = @{ settings = @{ commonSettings = $settings; azureSettings = $settings } } }
+}
+Write-Ok "Business case 'caldova-modernize' (PaaS first) requested"
