@@ -64,6 +64,7 @@ $p.vms = @(foreach ($vm in $cfg.NestedVms) {
 $p.web   = (Get-Http 'http://192.168.100.20/') -match 'windows-iis'
 $p.lnx   = (Get-Http 'http://192.168.100.30/') -match 'debian-nginx'
 $p.proxy = (Get-Http 'http://192.168.100.30/shop/') -match 'windows-iis'
+$p.auto  = (Get-Http 'http://192.168.100.20:8090/Account/Login') -match 'Caldova Auto'
 $p.api   = (Get-Http 'http://192.168.100.31:8080/') -match '"items"'
 $p.inet  = [bool](Invoke-Guest CALD-WEB01 { (Test-NetConnection management.azure.com -Port 443 -WarningAction SilentlyContinue).TcpTestSucceeded })
 $p.asvc  = "$(Invoke-Guest CALD-APPLIANCE {

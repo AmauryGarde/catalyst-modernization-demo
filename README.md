@@ -90,9 +90,11 @@ Details for every portal step are in [`docs/lab/portal-steps.md`](docs/lab/porta
    Login. If services fail to update or keep crashing, see
    [troubleshooting](docs/lab/troubleshooting.md#catalyst-appliance).
 7. **Start discovery:** `./scripts/03-Configure-ApplianceDiscovery.ps1` (needs `az login`).
-8. **Import the 13 application servers** into the same project: Discover -> Import using CSV ->
-   `estate/caldova-estate-import.csv`.
-9. **Assess and plan**, then follow [`docs/01-runbook.md`](docs/01-runbook.md).
+8. **Import the other application servers** into the same project: Discover -> Import using CSV ->
+   `estate/caldova-estate-import-full.csv` (leaves out Auto, which is discovered live).
+9. **Link the code:** add GitHub Copilot modernization code insights to the `CaldovaAuto` web app
+   ([`docs/03-code-insights.md`](docs/03-code-insights.md)).
+10. **Assess and plan**, then follow [`docs/01-runbook.md`](docs/01-runbook.md).
 
 ### Stop and start between sessions
 
@@ -149,8 +151,9 @@ product.
 * Auto (ASP.NET, IIS Express) is Windows-only; on the workstation only its database runs. Its source is still assessed.
 * The `full` Hyper-V estate is the *core platform* of the same company (15 `CALD-*` servers: AD, file, SQL, PostgreSQL,
   Redis, RabbitMQ, portals, claims worker, legacy EDI) with live dependencies; the 13 application servers are the CSV
-  import. Both land in one Catalyst project (31 servers, one domain `caldova.local`). The nested servers are stand-in
-  workloads (IIS marker sites, a small Python API), not the real Caldova app code, which runs on the workstation.
+  import. Both land in one Catalyst project (one domain `caldova.local`). Apart from Caldova Auto on `CALD-WEB01:8090`
+  (the real app), the nested servers are stand-in workloads (IIS marker sites, a small Python API); the other real app
+  code runs or is read on the workstation.
   Nested-virtualizing the 13 real legacy stacks would triple the host size.
 * **Tested:** `./Deploy-Demo.ps1 -Location swedencentral -DeployTarget` (profile `lite`) was deployed end to end on a
   real tenant. The workstation built itself in ~7 min (Docker, SQL Server, Oracle XE and the Home app healthy, `modernize`

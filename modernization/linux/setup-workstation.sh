@@ -33,6 +33,8 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubc
   > /etc/apt/sources.list.d/github-cli.list
 retry bash -c 'curl -fsSL https://deb.nodesource.com/setup_22.x | bash -'
 retry apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin gh nodejs
+# Azure CLI: the modernize CLI uses 'az login' to upload code insights to Catalyst
+retry bash -c 'curl -fsSL https://aka.ms/InstallAzureCLIDeb | bash'
 usermod -aG docker "$ADMIN"
 systemctl enable --now docker
 

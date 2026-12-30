@@ -18,4 +18,5 @@ $rows = [ordered]@{
     'Appliance -> Hyper-V host creds' = "$($h.DiscoveryUser) / $($h.DiscoveryPassword)   (host IP 192.168.100.1)"
     'App accounts (PG/RabbitMQ/SMB)'  = "app, svc_app / $($h.AppPassword)"
 }
+if ($h.AutoDemoPassword) { $rows['Caldova Auto app (:8090)'] = "customer or adjuster / $($h.AutoDemoPassword)" }
 $rows.GetEnumerator() | ForEach-Object { "{0,-33} {1}" -f $_.Key, $_.Value }

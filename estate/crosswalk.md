@@ -35,6 +35,13 @@ OS name strings (`Ubuntu Linux`, `Red Hat Enterprise Linux 7`, ...) against the 
   `modernize assess`; the assessment's target (App Service, Container Apps, PostgreSQL) feeds back into the
   Catalyst landing zone (`-DeployTarget` provisions a small version of it).
 
+## Live code link (`full` profile)
+
+Caldova Auto runs for real: IIS site `CaldovaAuto` on `CALD-WEB01:8090`, database on `CALD-SQL01`. The appliance
+discovers it and `modernize` code findings can be attached to it in Catalyst
+([`docs/03-code-insights.md`](../docs/03-code-insights.md)). In that profile import `caldova-estate-import-full.csv`,
+which omits the `CALD-AUTO-*` rows above.
+
 ## What runs where (so nobody is surprised live)
 
 | Piece | Runs on the workstation | Notes |

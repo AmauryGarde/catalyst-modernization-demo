@@ -122,6 +122,7 @@ if ('Nested' -in $Phase) {
     Test-Case Nested 'CALD-WEB01 serves IIS storefront'              { P { [bool]$probe.web } }
     Test-Case Nested 'CALD-LNX01 public site serves marker'          { P { [bool]$probe.lnx } }
     Test-Case Nested 'CALD-LNX01 /shop/ proxies to CALD-WEB01'        { P { [bool]$probe.proxy } }
+    if ($cfg.AcceptSqlExpressLicense) { Test-Case Nested 'CALD-WEB01 serves the Caldova Auto app (:8090)' { P { [bool]$probe.auto } } }
     Test-Case Nested 'Inventory API returns items (PostgreSQL+Redis)' { P { [bool]$probe.api } }
     Test-Case Nested 'Nested VMs reach Azure through NAT'           { P { [bool]$probe.inet } }
 }

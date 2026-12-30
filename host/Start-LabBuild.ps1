@@ -16,6 +16,7 @@ $stages = @(
     @{ n = 'dc';             f = '33-Configure-Estate.ps1';      a = @('-Stage', 'dc');      d = 'Promote CALD-DC01 (caldova.local)' }
     @{ n = 'members';        f = '33-Configure-Estate.ps1';      a = @('-Stage', 'members'); d = 'Windows app roles + domain join' }
     @{ n = 'linux';          f = '33-Configure-Estate.ps1';      a = @('-Stage', 'linux');   d = 'Wait for Linux apps, detach cloud-init seeds' }
+    @{ n = 'auto-app';       f = '45-Deploy-CaldovaAuto.ps1';    d = 'Deploy the Caldova Auto app (skipped without the SQL licence)' }
     @{ n = 'appliance-prep'; f = '31-Prepare-Appliance.ps1';     d = 'Prepare CALD-APPLIANCE, download Catalyst installer' }
     @{ n = 'appliance';      f = '35-Install-Appliance.ps1';     d = 'Install the Catalyst (Azure Migrate) appliance software' }
 )

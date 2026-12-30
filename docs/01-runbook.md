@@ -58,6 +58,9 @@ monthly cost. Flash the SQL assessment for `CALD-AUTO-SQL01` / `CALD-ASSET-SQL01
 the target. Rehosting `CALD-ASSET-WEB01` buys time; modernizing it removes the problem. Same application, now the
 code."* Open a Bastion SSH session to the workstation.
 
+With the `full` profile, show the link rather than describe it: open the `CaldovaAuto` web app in Catalyst and its
+**Code changes** produced by `modernize` ([`docs/03-code-insights.md`](03-code-insights.md); prepare it beforehand).
+
 **38-56 min, code track** (workstation, work copy from `caldova-workcopy`):
 
 | Min | Demo | Prompt / command | Source |
