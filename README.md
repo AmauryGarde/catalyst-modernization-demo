@@ -114,6 +114,65 @@ az postgres flexible-server start -g $rg -n $pg     # 'stop' when you finish, wi
 The script uses the resource group of your last deployment (`lab.settings.local.json`). After a start, give the 16
 nested VMs about 10 minutes, then check that the appliance services are running.
 
+## Demo talk track: the application architecture and dependency map (`full` profile)
+
+### The architecture in one picture
+
+Connections the lab is built to create (monitoring and domain-controller links left out to keep it readable):
+
+```mermaid
+flowchart LR
+  LNX01["LNX01<br/>public website"] --> WEB01["WEB01<br/>customer portal + Caldova Auto :8090"]
+  LNX01 --> HRWEB01["HRWEB01<br/>HR portal"]
+  LNX01 --> TIME01["TIME01<br/>adjuster timesheets"]
+  WEB01 --> API01["API01<br/>policy API"]
+  WEB01 --> CACHE01[("CACHE01<br/>Redis")]
+  WEB01 --> MQ01["MQ01<br/>RabbitMQ"]
+  WEB01 --> SQL01[("SQL01<br/>SQL Server")]
+  TIME01 --> SQL01
+  BI01["BI01<br/>loss reporting"] --> SQL01
+  API01 --> PGSQL01[("PGSQL01<br/>PostgreSQL")]
+  API01 --> CACHE01
+  MQ01 --> ORDERS01["ORDERS01<br/>claims worker"]
+  ORDERS01 --> PGSQL01
+  ORDERS01 --> FS01["FS01<br/>file server"]
+  HRWEB01 --> PGSQL01
+  HRWEB01 --> FS01
+  BI01 --> PGSQL01
+  BI01 --> FS01
+  LEGACY01["LEGACY01<br/>legacy EDI"] --> FS01
+```
+
+(The worker pulls from the queue; the arrow from MQ01 to ORDERS01 shows the message flow.) All server names start with
+`CALD-`. `CALD-DC01` provides sign-in for the Windows servers.
+
+### What to say, in order
+
+1. **The business:** Caldova is an insurer. Customers use the portal and file auto claims; staff use HR, timesheets and
+   loss reporting; claims are processed in the background.
+2. **The layers:** public website in front, then web apps and an API, then shared data services (SQL, PostgreSQL, Redis,
+   queue, files), all signing in against one domain controller.
+3. **The problem:** the data services are shared, so you can't move one application without knowing who else uses them.
+4. **The proof:** open the dependency map.
+
+### The dependency view around `CALD-SQL01`
+
+![Dependency map: BI01, TIME01 and WEB01 connect to SQL01, which connects to DC01](docs/images/dependency-map-sql01.png)
+
+| On screen | Say |
+|---|---|
+| `BI01`, `TIME01`, `WEB01` -> `SQL01` | "Three applications share this database server: loss reporting, adjuster timesheets and the customer portal." |
+| `SQL01` -> `DC01` | "The database depends on the domain, so identity has to be in Azure, or reachable from it, before this moves." |
+| `sqlservr.exe` | "This is the database engine taking the connections." |
+| `lsass.exe` | "This is Windows authentication talking to the domain." |
+| So what | "We plan these together: move `SQL01` and its three consumers in the same wave, or keep connectivity to it while they move in turn." |
+
+Suggested targets (from the lab's CMDB data): `SQL01` to Azure SQL Managed Instance, `WEB01` to App Service or a VM,
+`TIME01` to a VM, `BI01` retired in favour of Power BI, and AD DS extended to Azure.
+
+**Be straight if asked:** this is a lab. Most servers are stand-ins, and a small PowerShell/Python agent on each one holds
+the connections open so the map has something to show. That is why `powershell.exe` appears among the processes.
+
 ## Profiles
 
 | | `lite` (default) | `full` | `-DeployTarget` (either) |
