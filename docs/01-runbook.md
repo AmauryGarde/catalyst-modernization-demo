@@ -22,7 +22,7 @@ code track. Estate and application mapping: [`estate/crosswalk.md`](../estate/cr
    **Azure VM assessment** the day before; generation is dead air live.
 7. **Pre-bake the Modernize outputs** on a disposable work copy (see "Code track"). Assessments and plans use Copilot
    requests and take minutes. Keep the `.github/modernize/` folders and re-run one small assessment live.
-   `./scripts/Initialize-CatalystDemo.ps1` pre-builds the CSV import, assessment and business case for step 6.
+   `./scripts/Initialize-CatalystDemo.ps1` pre-builds the assessment and business case for step 6 (discovered servers only; the CSV import is done in the portal).
 8. Dry-run every Catalyst agent prompt (preview; responses vary) and screenshot each step as a fallback.
 9. Pre-generate the landing-zone Terraform download.
 10. Optional `full` profile: follow [`docs/lab/portal-steps.md`](lab/portal-steps.md) and prove it with

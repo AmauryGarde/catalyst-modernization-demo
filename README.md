@@ -90,8 +90,8 @@ Details for every portal step are in [`docs/lab/portal-steps.md`](docs/lab/porta
    Login. If services fail to update or keep crashing, see
    [troubleshooting](docs/lab/troubleshooting.md#catalyst-appliance).
 7. **Start discovery:** `./scripts/03-Configure-ApplianceDiscovery.ps1` (needs `az login`).
-8. **Pre-build the Catalyst content** (CSV import of the other application servers, group, Azure VM assessment,
-   business case):
+8. **Pre-build the Catalyst content** (group, Azure VM assessment, business case). To also show the spreadsheet
+   path, upload `estate/caldova-estate-import-full.csv` in the portal (optional):
    ```powershell
    ./scripts/Initialize-CatalystDemo.ps1
    ```
